@@ -18,15 +18,18 @@ from retail_agent.agent.analysis_tools import AnalysisTools
 from retail_agent.agent.analyst import build_analyst_app
 from retail_agent.agent.chat import AnalystChat
 from retail_agent.agent.instruction import AnalystInstruction
+from retail_agent.agent.report_tools import ReportTools
 from retail_agent.config import Settings
 from retail_agent.domain.catalog import DataCatalog
 from retail_agent.domain.query_service import QueryLimits, QueryService
+from retail_agent.domain.report_library import ReportLibrary, ReportStore
 from retail_agent.domain.result_sanitizer import ResultSanitizer
 from retail_agent.domain.sql_policy import SqlPolicy
 from retail_agent.domain.thelook import THELOOK_CATALOG
 from retail_agent.domain.user_directory import UserDirectory
 from retail_agent.domain.warehouse import Warehouse
 from retail_agent.infra.bigquery_warehouse import BigQueryWarehouse
+from retail_agent.infra.sqlite_report_store import SqliteReportStore
 from retail_agent.infra.toml_user_directory import TomlUserDirectory
 
 JOB_LABELS = {"app": "retail-data-agent"}
@@ -74,6 +77,16 @@ class AppProvider(Provider):
     result_sanitizer = provide(ResultSanitizer)
     query_service = provide(QueryService)
     analysis_tools = provide(AnalysisTools)
+    report_tools = provide(ReportTools)
+
+    @provide
+    def report_store(self, settings: Settings) -> ReportStore:
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        return SqliteReportStore(settings.data_dir / "reports.db")
+
+    @provide
+    def report_library(self, store: ReportStore) -> ReportLibrary:
+        return ReportLibrary(store)
 
     @provide
     def instruction(self, catalog: DataCatalog, settings: Settings) -> AnalystInstruction:
@@ -90,11 +103,19 @@ class AppProvider(Provider):
         )
 
     @provide
-    def app(self, model: BaseLlm, instruction: AnalystInstruction, tools: AnalysisTools, settings: Settings) -> App:
+    def app(
+        self,
+        model: BaseLlm,
+        instruction: AnalystInstruction,
+        tools: AnalysisTools,
+        report_tools: ReportTools,
+        settings: Settings,
+    ) -> App:
         return build_analyst_app(
             model,
             instruction,
             tools,
+            report_tools,
             max_tool_retries=settings.max_tool_retries,
             max_llm_calls=settings.max_llm_calls_per_turn,
             thinking_level=settings.thinking_level,

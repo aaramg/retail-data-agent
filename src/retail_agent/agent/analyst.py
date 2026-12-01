@@ -8,6 +8,7 @@ from google.genai import types
 
 from retail_agent.agent.analysis_tools import AnalysisTools
 from retail_agent.agent.instruction import AnalystInstruction
+from retail_agent.agent.report_tools import ReportTools
 from retail_agent.agent.soft_budget_plugin import SoftBudgetPlugin
 from retail_agent.agent.tool_retry_plugin import ToolResultRetryPlugin
 
@@ -18,6 +19,7 @@ def build_analyst_app(
     model: BaseLlm,
     instruction: AnalystInstruction,
     tools: AnalysisTools,
+    report_tools: ReportTools,
     max_tool_retries: int,
     max_llm_calls: int,
     thinking_level: str,
@@ -27,7 +29,12 @@ def build_analyst_app(
         description="Answers executives' questions about sales, products and customers from BigQuery data.",
         model=model,
         instruction=instruction,
-        tools=[FunctionTool(tools.run_query)],
+        tools=[
+            FunctionTool(tools.run_query),
+            FunctionTool(report_tools.save_report),
+            FunctionTool(report_tools.list_reports),
+            FunctionTool(report_tools.delete_reports),
+        ],
         generate_content_config=reasoning_config(thinking_level),
     )
     retry_plugin = ToolResultRetryPlugin(max_retries=max_tool_retries, throw_exception_if_retry_exceeded=False)

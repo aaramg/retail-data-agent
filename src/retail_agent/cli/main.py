@@ -17,7 +17,8 @@ from pydantic import ValidationError
 from rich.console import Console
 
 from retail_agent.agent.chat import AnalystChat, ChatSession
-from retail_agent.cli.rendering import render_error, render_turn, render_welcome
+from retail_agent.agent.turn import TurnResult
+from retail_agent.cli.rendering import render_confirmation_request, render_error, render_turn, render_welcome
 from retail_agent.config import Settings
 from retail_agent.domain.user_directory import UnknownUserError
 from retail_agent.wiring import build_container
@@ -25,6 +26,7 @@ from retail_agent.wiring import build_container
 logger = logging.getLogger(__name__)
 
 EXIT_COMMANDS = frozenset({"exit", "quit"})
+APPROVAL_WORDS = frozenset({"yes", "y"})
 
 
 def main() -> None:
@@ -85,15 +87,31 @@ async def converse(session: ChatSession, console: Console) -> None:
         if text.lower() in EXIT_COMMANDS:
             return
         if text:
-            await answer(session, text, console)
+            await answer(session, text, prompt, console)
 
 
-async def answer(session: ChatSession, text: str, console: Console) -> None:
+async def answer(session: ChatSession, text: str, prompt: PromptSession[str], console: Console) -> None:
     try:
         with console.status("Analyzing…"):
             result = await session.ask(text)
+        render_turn(console, result)
+        while result.pending_confirmation is not None:
+            result = await settle_confirmation(session, result, prompt, console)
     except Exception:
         logger.exception("Turn failed")
         render_error(console, "Something went wrong with that question. Details are in .data/agent.log.")
-        return
-    render_turn(console, result)
+
+
+async def settle_confirmation(
+    session: ChatSession, result: TurnResult, prompt: PromptSession[str], console: Console
+) -> TurnResult:
+    """Human-in-the-loop: show exactly what will happen, and continue only on an explicit yes."""
+    pending = result.pending_confirmation
+    if pending is None:
+        return result
+    render_confirmation_request(console, pending)
+    decision = (await prompt.prompt_async("Type 'yes' to confirm, anything else cancels > ")).strip().lower()
+    with console.status("Continuing…"):
+        resumed = await session.decide(pending, approved=decision in APPROVAL_WORDS)
+    render_turn(console, resumed)
+    return resumed

@@ -1,0 +1,143 @@
+"""Human-in-the-loop deletion, end to end through the real ADK runner with a scripted model instead of Gemini.
+
+The model asks to delete; the run pauses with the exact list; nothing is deleted until the person answers; yes
+deletes exactly that list, anything else deletes nothing.
+"""
+
+import asyncio
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from typing import Any
+
+from google.adk.models import BaseLlm, LlmCapabilities
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
+from google.adk.runners import Runner
+from google.adk.sessions.in_memory_session_service import InMemorySessionService
+from google.genai import types
+
+from retail_agent.agent.analysis_tools import AnalysisTools
+from retail_agent.agent.analyst import build_analyst_app
+from retail_agent.agent.chat import AnalystChat, ChatSession
+from retail_agent.agent.instruction import AnalystInstruction
+from retail_agent.agent.report_tools import ReportTools
+from retail_agent.agent.turn import StopReason
+from retail_agent.domain.query_result import QueryResult
+from retail_agent.domain.query_service import QueryLimits, QueryService
+from retail_agent.domain.report_library import ReportLibrary
+from retail_agent.domain.result_sanitizer import ResultSanitizer
+from retail_agent.domain.sql_policy import ApprovedQuery, SqlPolicy
+from retail_agent.domain.thelook import THELOOK_CATALOG
+from retail_agent.domain.user_directory import UnknownUserError, UserDirectory, UserProfile
+from retail_agent.domain.user_scope import UserScope
+from retail_agent.domain.warehouse import Warehouse
+from tests.fakes import InMemoryReportStore
+
+
+class ScriptedModel(BaseLlm):
+    """Requests deletion of reports mentioning "Outerwear", then reports what the tool returned."""
+
+    @classmethod
+    def supported_models(cls) -> list[str]:
+        return [r"scripted-.*"]
+
+    @property
+    def capabilities(self) -> LlmCapabilities:
+        return LlmCapabilities(output_schema_and_tools=False)
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        tool_result = last_tool_result(llm_request)
+        if tool_result is None:
+            call = types.FunctionCall(name="delete_reports", args={"mentioning": "Outerwear", "conversation": "any"})
+            yield LlmResponse(content=types.Content(role="model", parts=[types.Part(function_call=call)]))
+        else:
+            text = f"Tool said: {tool_result.get('status')}"
+            yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
+
+
+def last_tool_result(llm_request: LlmRequest) -> dict[str, Any] | None:
+    parts = llm_request.contents[-1].parts or []
+    responses = [part.function_response for part in parts if part.function_response is not None]
+    return dict(responses[-1].response or {}) if responses else None
+
+
+class NoWarehouse(Warehouse):
+    def estimate_scan_bytes(self, query: ApprovedQuery) -> int:
+        raise AssertionError("not used")
+
+    def run(self, query: ApprovedQuery, max_rows: int) -> QueryResult:
+        raise AssertionError("not used")
+
+
+class OneUser(UserDirectory):
+    def get(self, user_id: str) -> UserProfile:
+        if user_id != "ann":
+            raise UnknownUserError(user_id, ("ann",))
+        return UserProfile(display_name="Ann", scope=UserScope.unrestricted("ann"))
+
+
+def open_chat(library: ReportLibrary) -> ChatSession:
+    query_service = QueryService(
+        SqlPolicy(THELOOK_CATALOG),
+        NoWarehouse(),
+        ResultSanitizer(THELOOK_CATALOG),
+        QueryLimits(max_scan_bytes=1, max_rows=1),
+    )
+    app = build_analyst_app(
+        ScriptedModel(model="scripted-1"),
+        AnalystInstruction(THELOOK_CATALOG, max_rows=1),
+        AnalysisTools(query_service),
+        ReportTools(library),
+        max_tool_retries=0,
+        max_llm_calls=5,
+        thinking_level="minimal",
+    )
+    runner = Runner(app=app, session_service=InMemorySessionService())
+    return asyncio.run(AnalystChat(runner, OneUser(), max_llm_calls=5).open("ann"))
+
+
+def library_with_reports() -> ReportLibrary:
+    library = ReportLibrary(InMemoryReportStore(), clock=lambda: datetime(2026, 12, 1, tzinfo=UTC))
+    for title in ("Outerwear Q3", "Outerwear Q4", "Swim season"):
+        library.save("ann", "earlier", title, "q", (), "body")
+    return library
+
+
+def test_delete_reports_pauses_with_exact_list_before_deleting() -> None:
+    library = library_with_reports()
+    chat = open_chat(library)
+
+    result = asyncio.run(chat.ask("Delete my outerwear reports"))
+
+    assert result.stop_reason is StopReason.AWAITING_CONFIRMATION
+    assert result.pending_confirmation is not None
+    assert "Outerwear Q3" in result.pending_confirmation.hint
+    assert "Outerwear Q4" in result.pending_confirmation.hint
+    assert "Swim season" not in result.pending_confirmation.hint
+    assert len(library.list("ann")) == 3
+
+
+def test_delete_reports_yes_deletes_exactly_the_listed_reports() -> None:
+    library = library_with_reports()
+    chat = open_chat(library)
+    paused = asyncio.run(chat.ask("Delete my outerwear reports"))
+    assert paused.pending_confirmation is not None
+
+    resumed = asyncio.run(chat.decide(paused.pending_confirmation, approved=True))
+
+    assert [report.title for report in library.list("ann")] == ["Swim season"]
+    assert resumed.answer == "Tool said: deleted"
+
+
+def test_delete_reports_anything_but_yes_deletes_nothing() -> None:
+    library = library_with_reports()
+    chat = open_chat(library)
+    paused = asyncio.run(chat.ask("Delete my outerwear reports"))
+    assert paused.pending_confirmation is not None
+
+    resumed = asyncio.run(chat.decide(paused.pending_confirmation, approved=False))
+
+    assert len(library.list("ann")) == 3
+    assert resumed.answer == "Tool said: cancelled"

@@ -1,10 +1,11 @@
 """A conversation with the analyst for one user, hiding ADK runners and sessions from the presentation layer."""
 
 from google.adk.runners import Runner
+from google.genai import types
 
 from retail_agent.agent.analyst import APP_NAME
 from retail_agent.agent.session_state import initial_session_state
-from retail_agent.agent.turn import TurnResult, run_turn
+from retail_agent.agent.turn import PendingConfirmation, TurnResult, confirmation_message, run_turn, user_message
 from retail_agent.domain.user_directory import UserDirectory, UserProfile
 
 
@@ -16,7 +17,14 @@ class ChatSession:
         self.profile = profile
 
     async def ask(self, text: str) -> TurnResult:
-        return await run_turn(self._runner, self.profile.scope.user_id, self._session_id, text, self._max_llm_calls)
+        return await self._run(user_message(text))
+
+    async def decide(self, pending: PendingConfirmation, approved: bool) -> TurnResult:
+        """Resumes a paused run with the person's decision on a confirmation request."""
+        return await self._run(confirmation_message(pending, approved))
+
+    async def _run(self, message: types.Content) -> TurnResult:
+        return await run_turn(self._runner, self.profile.scope.user_id, self._session_id, message, self._max_llm_calls)
 
 
 class AnalystChat:

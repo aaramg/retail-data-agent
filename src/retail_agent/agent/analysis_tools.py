@@ -8,7 +8,7 @@ from typing import Any
 
 from google.adk.tools.tool_context import ToolContext
 
-from retail_agent.agent.session_state import read_user_scope
+from retail_agent.agent.session_state import read_user_scope, record_query
 from retail_agent.domain.query_rejection import QueryRejectedError
 from retail_agent.domain.query_result import CellValue
 from retail_agent.domain.query_service import QueryService
@@ -42,7 +42,10 @@ class AnalysisTools:
             message that says what to fix; or status "unavailable" when the data source cannot be reached.
         """
         scope = read_user_scope(tool_context.state)
-        return await asyncio.to_thread(execute_query, self._query_service, sql, scope)
+        payload = await asyncio.to_thread(execute_query, self._query_service, sql, scope)
+        if payload["status"] == "ok":
+            record_query(tool_context.state, tool_context.invocation_id, user_text(tool_context), sql)
+        return payload
 
 
 def execute_query(query_service: QueryService, sql: str, scope: UserScope) -> dict[str, Any]:
@@ -75,3 +78,10 @@ def to_json_value(value: CellValue) -> str | int | float | bool | None:
     if isinstance(value, date):
         return value.isoformat()
     return value
+
+
+def user_text(tool_context: ToolContext) -> str:
+    content = tool_context.user_content
+    if content is None or not content.parts:
+        return ""
+    return " ".join(part.text for part in content.parts if part.text)

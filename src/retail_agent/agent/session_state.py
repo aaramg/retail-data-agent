@@ -14,6 +14,7 @@ from retail_agent.domain.user_scope import UserScope
 
 USER_SCOPE_KEY = "user_scope"
 USER_DISPLAY_NAME_KEY = "user_display_name"
+RECENT_ANALYSIS_KEY = "recent_analysis"
 
 SessionStateView = Mapping[str, Any] | State
 
@@ -31,3 +32,19 @@ def read_user_scope(state: SessionStateView) -> UserScope:
 
 def read_display_name(state: SessionStateView) -> str:
     return str(state[USER_DISPLAY_NAME_KEY])
+
+
+def record_query(state: State, invocation_id: str, question: str, sql: str) -> None:
+    """Remembers the queries the latest analysis ran, so a saved report carries the SQL that produced it.
+
+    Written by the application (the query tool), never by the model. A new turn that queries starts a new record.
+    """
+    previous = state.get(RECENT_ANALYSIS_KEY) or {}
+    queries = list(previous.get("sql", [])) if previous.get("invocation_id") == invocation_id else []
+    state[RECENT_ANALYSIS_KEY] = {"invocation_id": invocation_id, "question": question, "sql": [*queries, sql]}
+
+
+def read_recent_analysis(state: SessionStateView) -> tuple[str, tuple[str, ...]]:
+    """The question and SQL of the latest turn that ran queries; empty when none has."""
+    recent = state.get(RECENT_ANALYSIS_KEY) or {}
+    return str(recent.get("question", "")), tuple(recent.get("sql", ()))
