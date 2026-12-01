@@ -215,3 +215,30 @@ parameter, not with prose such as "think step by step".
 model at `medium` was much slower in one probe (~49 s), so a fallback-served turn can be slow. The level is not
 changed mid-conversation because that invalidates the implicit cache (D5).
 
+
+---
+
+## D7. Observability in the prototype: local metrics and traces, the ADK dev UI, no extra tracing backend
+
+*Date: 2026-12-01. Status: accepted.*
+
+**Context.** The brief asks to know when the agent fails and why, and to support deep-dive debugging of the
+message exchange. ADK already emits OpenTelemetry spans for every agent run, model call and tool call.
+
+**Options considered.**
+
+| Option | What it adds |
+|---|---|
+| Turn metrics + local trace store + `retail-agent stats` / `trace` | Failure signals and p50/p95 across runs; one turn's messages joined with its span tree; persists across restarts |
+| `adk web` (ADK's dev UI) on the CLI's session store | Every conversation, including those started in the CLI, event by event: messages, tool calls with SQL, results, state. Its trace tab covers runs made in that process |
+| Arize Phoenix (self-hosted, Docker) | A graphical, persistent cross-run trace UI. Source-available (Elastic License 2.0), one more service to run |
+| Langfuse (self-hosted) | Similar, MIT core, but five or six services (Postgres, ClickHouse, Redis, object storage) |
+
+**Decision.** The first two. No additional tracing backend in the prototype.
+
+**Why.** Together they cover both requirements, failure signals and deep dives, with no extra infrastructure for
+reviewers to run. What a dedicated backend adds is a graphical cross-run trace UI, which the prototype does not need.
+
+**Production.** Spans go to Cloud Trace and events to BigQuery Agent Analytics, with alerts in Cloud Monitoring
+(HLD section 8, item 12). Because tracing is OpenTelemetry, any backend (Cloud Trace, Langfuse, Phoenix) is
+attached through `OTEL_EXPORTER_OTLP_*` configuration, without code changes.

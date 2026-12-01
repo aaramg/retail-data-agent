@@ -1,7 +1,7 @@
 # High-Level Design: Retail Data Agent
 
 *Version 2, 2026-12-01. Version 1 was the design before the prototype; this version adds what building and measuring
-it taught us. Decisions are numbered D1–D6 in [DECISIONS.md](DECISIONS.md); assumptions A1–A12 in
+it taught us. Decisions are numbered D1–D7 in [DECISIONS.md](DECISIONS.md); assumptions A1–A12 in
 [ASSUMPTIONS.md](ASSUMPTIONS.md).*
 
 **Contents**
@@ -166,7 +166,7 @@ change. A production web app would be a third entry point of the same kind.
 | Implicit prompt caching, static-to-volatile prompt | Free, automatic, the only mechanism on Gemini 4 | D5 |
 | `thinking_level = medium` | Removed arithmetic errors seen at `minimal`; latency stays within target | D6 |
 | sqlglot | Parse SQL into a syntax tree; checks cannot be bypassed by formatting | section 6 |
-| OpenTelemetry | Vendor-neutral: the tracing backend is configuration | section 9 |
+| OpenTelemetry, local stores and `adk web` | Failure signals and deep dives with no extra service to run; the tracing backend is configuration | D7 |
 
 ## 3. Agent vs workflow
 
