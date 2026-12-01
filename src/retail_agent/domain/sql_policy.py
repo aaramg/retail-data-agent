@@ -100,13 +100,23 @@ def parse_single_read_query(sql: str) -> exp.Query:
     try:
         statements = [statement for statement in sqlglot.parse(sql, read=DIALECT) if statement is not None]
     except ParseError as error:
-        raise QueryRejectedError(RejectionReason.SYNTAX_ERROR, f"The SQL could not be parsed: {error}") from error
+        message = f"The SQL could not be parsed: {describe(error)}"
+        raise QueryRejectedError(RejectionReason.SYNTAX_ERROR, message) from error
     if len(statements) != 1:
         raise QueryRejectedError(RejectionReason.MULTIPLE_STATEMENTS, "Send exactly one SELECT statement.")
     statement = statements[0]
     if not isinstance(statement, exp.Query) or statement.find(*_WRITE_OR_SCRIPT_NODES) is not None:
         raise QueryRejectedError(RejectionReason.NOT_READ_ONLY, "Only read-only SELECT queries are allowed.")
     return statement
+
+
+def describe(error: ParseError) -> str:
+    """The parser's explanation and position, without the terminal colour codes of its default message."""
+    details = [
+        f"{detail['description']} (line {detail['line']}, column {detail['col']}, near {detail['highlight']!r})"
+        for detail in error.errors
+    ]
+    return "; ".join(details) or str(error)
 
 
 def catalog_table_references(query: exp.Query) -> list[exp.Table]:

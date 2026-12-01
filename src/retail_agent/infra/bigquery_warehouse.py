@@ -75,7 +75,7 @@ def translate_bigquery_errors() -> Iterator[None]:
         yield
     except GoogleAPICallError as error:
         if error.code in _QUERY_ERROR_CODES:
-            raise InvalidQueryError(error.message) from error
+            raise InvalidQueryError(query_error_message(error)) from error
         logger.warning("BigQuery unavailable (%s): %s", error.code, error.message)
         raise WarehouseUnavailableError(f"BigQuery is unavailable ({error.code}): {error.message}") from error
     except TimeoutError as error:
@@ -84,6 +84,12 @@ def translate_bigquery_errors() -> Iterator[None]:
     except (RetryError, RequestException) as error:
         logger.warning("BigQuery unreachable: %s", error)
         raise WarehouseUnavailableError("BigQuery could not be reached") from error
+
+
+def query_error_message(error: GoogleAPICallError) -> str:
+    """BigQuery's own explanation, without the request URL (which names our project and costs tokens)."""
+    details = [str(item["message"]) for item in error.errors if isinstance(item, dict) and item.get("message")]
+    return "; ".join(details) or error.message
 
 
 def to_query_result(columns: list[str], raw_rows: Iterable[Iterable[object]], max_rows: int) -> QueryResult:

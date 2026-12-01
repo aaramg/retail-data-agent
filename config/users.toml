@@ -1,0 +1,15 @@
+# Demo user profiles for the CLI (`retail-agent --user <id>`).
+# In production these come from identity-provider claims (a JWT carrying the user's allowed brands).
+# A user sees either every brand (`all_brands = true`) or only the listed brands.
+
+[users.ceo]
+display_name = "CEO"
+all_brands = true
+
+[users.levis-manager]
+display_name = "Levi's brand manager"
+brands = ["Levi's"]
+
+[users.outdoor-manager]
+display_name = "Outdoor brands manager"
+brands = ["Columbia", "Carhartt", "The North Face"]

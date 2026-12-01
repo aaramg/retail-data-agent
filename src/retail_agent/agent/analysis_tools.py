@@ -1,0 +1,76 @@
+"""The tool the model uses to query data. Thin: every decision is made by the domain's QueryService."""
+
+import asyncio
+import logging
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from google.adk.tools.tool_context import ToolContext
+
+from retail_agent.agent.session_state import read_user_scope
+from retail_agent.domain.query_rejection import QueryRejectedError
+from retail_agent.domain.query_result import CellValue
+from retail_agent.domain.query_service import QueryService
+from retail_agent.domain.user_scope import UserScope
+from retail_agent.domain.warehouse import InvalidQueryError, WarehouseUnavailableError
+
+logger = logging.getLogger(__name__)
+
+RETRYABLE_STATUSES = frozenset({"rejected", "invalid"})
+
+
+class AnalysisTools:
+    def __init__(self, query_service: QueryService) -> None:
+        self._query_service = query_service
+
+    async def run_query(self, sql: str, tool_context: ToolContext) -> dict[str, Any]:
+        """Runs one read-only BigQuery Standard SQL query over the retailer's tables and returns the result rows.
+
+        Use it for every number you report. Write fully qualified table names, aggregate in SQL and select only
+        the columns you need. For several independent numbers, call it several times in one turn. It cannot
+        change data: anything other than a single SELECT is rejected.
+
+        Args:
+            sql: One BigQuery Standard SQL SELECT statement, e.g. "SELECT status, COUNT(*) AS orders FROM
+                `bigquery-public-data.thelook_ecommerce.orders` WHERE DATE(created_at) >=
+                DATE_SUB(DATE_TRUNC(CURRENT_DATE(), MONTH), INTERVAL 6 MONTH) GROUP BY status".
+
+        Returns:
+            status "ok" with columns, rows, row_count and truncated; status "rejected" or "invalid" with a
+            message that says what to fix; or status "unavailable" when the data source cannot be reached.
+        """
+        scope = read_user_scope(tool_context.state)
+        return await asyncio.to_thread(execute_query, self._query_service, sql, scope)
+
+
+def execute_query(query_service: QueryService, sql: str, scope: UserScope) -> dict[str, Any]:
+    try:
+        sanitized = query_service.execute(sql, scope)
+    except QueryRejectedError as rejection:
+        logger.info("Query rejected (%s) for user %s: %s | SQL: %s", rejection.reason, scope.user_id, rejection, sql)
+        return {"status": "rejected", "reason": rejection.reason.value, "message": rejection.message}
+    except InvalidQueryError as error:
+        logger.info("Query invalid for user %s: %s | SQL: %s", scope.user_id, error, sql)
+        return {"status": "invalid", "message": str(error)}
+    except WarehouseUnavailableError as error:
+        logger.warning("Warehouse unavailable for user %s: %s", scope.user_id, error)
+        return {"status": "unavailable", "message": "The data source is temporarily unavailable."}
+    if sanitized.redactions:
+        logger.warning("Sanitizer redacted %d cells for user %s: SQL policy gap", sanitized.redactions, scope.user_id)
+    result = sanitized.result
+    return {
+        "status": "ok",
+        "columns": list(result.columns),
+        "rows": [[to_json_value(value) for value in row] for row in result.rows],
+        "row_count": len(result.rows),
+        "truncated": result.truncated,
+    }
+
+
+def to_json_value(value: CellValue) -> str | int | float | bool | None:
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, date):
+        return value.isoformat()
+    return value

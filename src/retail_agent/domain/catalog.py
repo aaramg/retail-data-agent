@@ -31,6 +31,7 @@ class DataCatalog(BaseModel):
     tables: frozenset[str]
     pii_columns: frozenset[str]
     scoped_views: tuple[ScopedView, ...]
+    notes: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _every_table_has_exactly_one_scoped_view(self) -> "DataCatalog":

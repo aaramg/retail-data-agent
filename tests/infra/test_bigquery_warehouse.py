@@ -9,8 +9,10 @@ from retail_agent.domain.warehouse import InvalidQueryError, WarehouseError, War
 from retail_agent.infra.bigquery_warehouse import to_cell_value, to_query_result, translate_bigquery_errors
 
 
-def google_error(error_type: type[google_exceptions.GoogleAPICallError], message: str) -> Exception:
-    return error_type(message)
+def google_error(
+    error_type: type[google_exceptions.GoogleAPICallError], message: str, details: tuple[str, ...] = ()
+) -> Exception:
+    return error_type(message, errors=[{"message": detail, "reason": "invalidQuery"} for detail in details])
 
 
 @pytest.mark.parametrize(
@@ -64,6 +66,19 @@ def test_translate_bigquery_errors_vendor_error_mapped_to_domain_error(
 ) -> None:
     with pytest.raises(expected), translate_bigquery_errors():
         raise raised
+
+
+def test_translate_bigquery_errors_query_error_drops_request_url() -> None:
+    error = google_error(
+        google_exceptions.BadRequest,
+        "POST https://bigquery.googleapis.com/projects/p/jobs: Unrecognized name: foo",
+        details=("Unrecognized name: foo",),
+    )
+
+    with pytest.raises(InvalidQueryError) as raised, translate_bigquery_errors():
+        raise error
+
+    assert str(raised.value) == "Unrecognized name: foo"
 
 
 def test_translate_bigquery_errors_query_error_keeps_message_for_the_model() -> None:

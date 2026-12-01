@@ -12,6 +12,9 @@ version = "0.1.0"
 description = "Data analysis chat agent for retail executives over BigQuery, built with Google ADK."
 requires-python = ">=3.11"
 
+[project.scripts]
+retail-agent = "retail_agent.cli.main:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -42,6 +45,8 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "src/retail_agent/cli/**" = ["T20"]
+# Test doubles implement port interfaces and may ignore arguments they do not need.
+"tests/**" = ["ARG002"]
 
 [tool.mypy]
 python_version = "3.11"

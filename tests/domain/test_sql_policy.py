@@ -42,6 +42,14 @@ def test_sql_policy_syntax_error_rejected(policy: SqlPolicy) -> None:
     assert rejection_reason(policy, "SELECT FROM WHERE (") is RejectionReason.SYNTAX_ERROR
 
 
+def test_sql_policy_syntax_error_message_names_position_without_terminal_codes(policy: SqlPolicy) -> None:
+    with pytest.raises(QueryRejectedError) as rejected:
+        policy.approve("SELECT brand FROM products WHERE brand = 'Levi''s'", CEO)
+
+    assert "line 1" in rejected.value.message
+    assert "\x1b" not in rejected.value.message
+
+
 def test_sql_policy_multiple_statements_rejected(policy: SqlPolicy) -> None:
     sql = f"SELECT 1 FROM {DATASET}.orders; SELECT 2 FROM {DATASET}.orders"
 
