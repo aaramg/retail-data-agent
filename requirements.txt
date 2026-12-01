@@ -1,0 +1,23 @@
+# Python >= 3.11
+
+# Agent framework (Gemini client, sessions, tool confirmation, model fallback, OpenTelemetry tracing)
+google-adk==2.15.1
+
+# BigQuery
+google-cloud-bigquery==3.47.0
+google-cloud-bigquery-storage==2.43.0
+db-dtypes==1.9.0
+pandas==3.1.2
+pyarrow==26.0.1
+
+# SQL guard
+sqlglot==30.35.0
+
+# Config
+pydantic==2.14.4
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+
+# CLI
+rich==15.0.0
+prompt-toolkit==3.0.53
