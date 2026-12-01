@@ -54,10 +54,10 @@ THELOOK_CATALOG = DataCatalog(
         "order_items.user_id = users.id, orders.user_id = users.id.",
         "Money lives in order_items.sale_price (what the customer paid) and products.cost; orders has no amounts.",
         "orders.status and order_items.status take the values Complete, Shipped, Processing, Cancelled, Returned.",
-        "Time columns (created_at, shipped_at, delivered_at, returned_at) are TIMESTAMP, and TIMESTAMP_SUB does not "
-        "accept MONTH or YEAR. For calendar periods, compare DATE(column) with DATE values, e.g. "
-        "DATE(created_at) >= DATE_SUB(DATE_TRUNC(CURRENT_DATE(), MONTH), INTERVAL 6 MONTH).",
-        "BigQuery string literals do not accept '' as an escape. Quote a value containing an apostrophe with double "
-        'quotes, e.g. p.brand = "Levi\'s".',
+        "Time columns (created_at, shipped_at, delivered_at, returned_at) are TIMESTAMP. TIMESTAMP functions reject "
+        "calendar units such as MONTH, QUARTER and YEAR, so convert with DATE(column) before any calendar "
+        "arithmetic, truncation or comparison, and use DATE_* functions on the result.",
+        "BigQuery string literals do not accept '' as an escape; quote a value that contains an apostrophe with "
+        "double quotes.",
     ),
 )

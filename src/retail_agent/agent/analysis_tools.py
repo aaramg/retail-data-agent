@@ -32,9 +32,10 @@ class AnalysisTools:
         change data: anything other than a single SELECT is rejected.
 
         Args:
-            sql: One BigQuery Standard SQL SELECT statement, e.g. "SELECT status, COUNT(*) AS orders FROM
-                `bigquery-public-data.thelook_ecommerce.orders` WHERE DATE(created_at) >=
-                DATE_SUB(DATE_TRUNC(CURRENT_DATE(), MONTH), INTERVAL 6 MONTH) GROUP BY status".
+            sql: One BigQuery Standard SQL SELECT statement, e.g. "SELECT DATE_TRUNC(DATE(shipped_at), WEEK) AS
+                week, AVG(DATE_DIFF(DATE(delivered_at), DATE(shipped_at), DAY)) AS avg_transit_days FROM
+                `bigquery-public-data.thelook_ecommerce.orders` WHERE DATE(shipped_at) BETWEEN '2024-01-01' AND
+                '2024-03-31' GROUP BY week".
 
         Returns:
             status "ok" with columns, rows, row_count and truncated; status "rejected" or "invalid" with a
