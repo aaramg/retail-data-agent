@@ -10,6 +10,7 @@ class RejectionReason(StrEnum):
     TABLE_NOT_ALLOWED = "table_not_allowed"
     PII_COLUMN = "pii_column"
     ROW_EXPANSION = "row_expansion"
+    SCAN_TOO_LARGE = "scan_too_large"
 
 
 class QueryRejectedError(Exception):

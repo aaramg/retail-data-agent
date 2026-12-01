@@ -13,6 +13,7 @@ class QueryResult(BaseModel):
 
     columns: tuple[str, ...]
     rows: tuple[tuple[CellValue, ...], ...]
+    truncated: bool = False
 
     @model_validator(mode="after")
     def _rows_match_columns(self) -> "QueryResult":

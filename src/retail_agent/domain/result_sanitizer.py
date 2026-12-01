@@ -34,7 +34,7 @@ class ResultSanitizer:
             for original_row, cleaned_row in zip(result.rows, rows, strict=True)
             for original, cleaned in zip(original_row, cleaned_row, strict=True)
         )
-        return SanitizedResult(result=QueryResult(columns=result.columns, rows=rows), redactions=redactions)
+        return SanitizedResult(result=result.model_copy(update={"rows": rows}), redactions=redactions)
 
 
 def sanitize_row(row: tuple[CellValue, ...], pii_positions: set[int]) -> tuple[CellValue, ...]:

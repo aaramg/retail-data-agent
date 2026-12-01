@@ -5,6 +5,7 @@ google-adk==2.15.1
 
 # BigQuery
 google-cloud-bigquery==3.47.0
+requests==2.34.2  # imported directly to classify network errors
 google-cloud-bigquery-storage==2.43.0
 db-dtypes==1.9.0
 pandas==3.1.2
