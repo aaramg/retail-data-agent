@@ -2,6 +2,8 @@
 
 The checks run on the parsed syntax tree, not on text, so formatting tricks cannot slip past them. Brand scoping
 replaces every table with a filtered subquery: the model writes ordinary SQL and never sees or controls the filter.
+Production adds the same boundary inside the warehouse (row-level and column-level security, docs/HLD.md section 8,
+item 6), so a bug here is not the only line of defense.
 """
 
 import sqlglot

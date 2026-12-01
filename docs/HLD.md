@@ -216,7 +216,52 @@ sequenceDiagram
 | 8 | Persona management | Design (cheap to demo) | Tone instructions are loaded at run time from a versioned store, so non-developers edit them without a redeploy. The safety section of the prompt is fixed and not editable. |
 | — | Extensibility | Design | New capabilities are new tools (or MCP toolsets): charts, email, web search. Outward-facing tools such as email go behind the same confirmation gate as delete. |
 
-## 8. Open items for v2
+## 8. Prototype shortcuts and the production approach
+
+The prototype takes deliberate shortcuts so it runs on a laptop with one command. Each one has a known production
+counterpart; the code points here where a shortcut lives.
+
+**Data and storage**
+
+| # | Prototype | Production |
+|---|---|---|
+| 1 | Report store on raw `sqlite3`, schema created with `CREATE TABLE IF NOT EXISTS` | SQLAlchemy with **Alembic migrations** (versioned schema, upgrade and rollback) on Cloud SQL Postgres, connection pooling |
+| 2 | ADK `SqliteSessionService` in a local file | `DatabaseSessionService` on Cloud SQL or Vertex AI Sessions, session retention policy, ADK event compaction for long conversations |
+| 3 | Report search by substring in Python over the owner's reports | Search in the database (full-text index), entity tags (brand, category) extracted when a report is saved, pagination |
+| 4 | Deletions recorded only in the application log | An append-only audit table (who, what, when, confirmation id). Deletion stays a hard delete, as the client asked |
+
+**Identity and security**
+
+| # | Prototype | Production |
+|---|---|---|
+| 5 | Profiles file plus `--user` | SSO through an identity provider; the API gateway validates the JWT and brand access comes from its claims |
+| 6 | Brand scoping only by our SQL rewrite | Also BigQuery **row-level security or authorized views** per brand, and **column-level security (policy tags)** on personal data: defense in depth inside the warehouse |
+| 7 | Application Default Credentials from a developer login; API key in `.env` | A dedicated **service account** with least privilege, **Workload Identity** on Cloud Run, keys in **Secret Manager** |
+| 8 | Gemini through a free-tier AI Studio key (prompts may be used for training) | **Vertex AI Gemini**: data governance, regional endpoints, VPC Service Controls |
+| 9 | Personal-data scrubbing by email pattern | **Sensitive Data Protection (DLP) API** on answers and stored reports; **Model Armor** against prompt injection |
+
+**Runtime and operations**
+
+| # | Prototype | Production |
+|---|---|---|
+| 10 | CLI, one process, one user | A stateless API service on **Cloud Run** (ADK API server or FastAPI) that scales horizontally; confirmations rendered in the web app |
+| 11 | Step budget and retry counters held inside one process | Per-user **rate limits and quotas** shared across instances (Memorystore), backpressure when the model quota is low |
+| 12 | Logs in a local file | **Structured JSON logs** in Cloud Logging with session and invocation ids, traces in Cloud Trace, metrics and **alerts** in Cloud Monitoring, BigQuery Agent Analytics |
+| 13 | Configuration from `.env` through pydantic-settings | The same settings class, fed per environment (dev, staging, prod), with secrets from Secret Manager |
+| 14 | Table and column descriptions (the semantic layer) in code | A governed store: **BigQuery column descriptions or Dataplex**, versioned and owned by the data team |
+| 15 | Every question queries BigQuery directly | **Materialized views or BI Engine** for frequent aggregates, query caching, **per-user job labels** for chargeback, reservations and quotas |
+
+**Quality and delivery**
+
+| # | Prototype | Production |
+|---|---|---|
+| 16 | A scratch evaluation harness run by hand | **`adk eval` in CI as a deployment gate** (dev and held-out sets), regression tracking, a daily evaluation on fixed date ranges because the data changes daily |
+| 17 | Lint, type checks and tests run by hand | **CI/CD** (GitHub Actions or Cloud Build): lint, mypy, unit tests, integration tests against a test project, container build, **canary deployment** |
+| 18 | `requirements.txt` with exact pins, because the brief's setup uses `pip install -r` | **uv** with a `uv.lock` lockfile and hashes, Dependabot, an SBOM: supply-chain protection |
+| 19 | Schema drift caught by integration tests | A **scheduled drift monitor** with an alert |
+| 20 | When every model is unavailable, the user gets a message | A **circuit breaker** shared across instances, retry budgets, a status page |
+
+## 9. Open items for v2
 
 - Measure LLM calls, latency and token use per question type on the walking skeleton, then set the call budget and
   cap. **(to measure)**

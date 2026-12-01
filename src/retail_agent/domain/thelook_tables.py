@@ -1,7 +1,9 @@
 """What the agent knows about each table of `bigquery-public-data.thelook_ecommerce`.
 
 Descriptions are instructions to the model: what a column means and how to use it correctly. Allowed values come
-from profiling the data; the drift test in tests/integration keeps them in sync with BigQuery.
+from profiling the data; the drift test in tests/integration keeps them in sync with BigQuery. In production this
+semantic layer lives in BigQuery column descriptions or Dataplex, owned by the data team (docs/HLD.md section 8,
+item 14).
 """
 
 from datetime import datetime

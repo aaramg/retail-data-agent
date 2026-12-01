@@ -1,7 +1,8 @@
 """Last line of defense before query results reach the model: redact personal data that slipped past the SQL policy.
 
 The SQL policy should make this a no-op. A non-zero redaction count therefore signals a policy gap and is worth
-an alert, which is why it is reported rather than hidden.
+an alert, which is why it is reported rather than hidden. Production replaces the email pattern with the Sensitive
+Data Protection API (docs/HLD.md section 8, item 9).
 """
 
 import re

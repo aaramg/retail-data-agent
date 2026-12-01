@@ -1,4 +1,7 @@
-"""User profiles from a local TOML file. The prototype's stand-in for identity-provider claims (JWT scopes)."""
+"""User profiles from a local TOML file. The prototype's stand-in for identity-provider claims (JWT scopes).
+
+Prototype shortcut (docs/HLD.md section 8, item 5): production reads the user and their brands from a validated JWT.
+"""
 
 import tomllib
 from pathlib import Path

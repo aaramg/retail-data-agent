@@ -123,6 +123,7 @@ class AppProvider(Provider):
 
     @provide
     def session_service(self, settings: Settings) -> BaseSessionService:
+        """Local SQLite sessions; production uses Cloud SQL or Vertex AI Sessions (docs/HLD.md section 8, item 2)."""
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         return SqliteSessionService(db_path=str(settings.data_dir / "sessions.db"))
 

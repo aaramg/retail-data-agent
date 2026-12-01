@@ -1,4 +1,8 @@
-"""Saved reports in a local SQLite file. One connection per operation keeps it safe to call from worker threads."""
+"""Saved reports in a local SQLite file. One connection per operation keeps it safe to call from worker threads.
+
+Prototype shortcut (docs/HLD.md section 8, items 1, 3 and 4): production uses SQLAlchemy with Alembic migrations on
+Cloud SQL, searches in the database, and keeps an audit table of deletions.
+"""
 
 import json
 import sqlite3

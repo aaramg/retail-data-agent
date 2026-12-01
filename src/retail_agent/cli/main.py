@@ -53,6 +53,10 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
 
 
 def configure_logging(data_dir: Path) -> None:
+    """Plain-text log file for the prototype; production ships structured JSON logs to Cloud Logging.
+
+    See docs/HLD.md section 8, item 12.
+    """
     data_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         filename=data_dir / "agent.log",
