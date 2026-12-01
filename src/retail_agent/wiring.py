@@ -97,7 +97,13 @@ class AppProvider(Provider):
 
     @provide
     def app(self, model: BaseLlm, instruction: AnalystInstruction, tools: AnalysisTools, settings: Settings) -> App:
-        return build_analyst_app(model, instruction, tools, max_tool_retries=settings.max_tool_retries)
+        return build_analyst_app(
+            model,
+            instruction,
+            tools,
+            max_tool_retries=settings.max_tool_retries,
+            max_llm_calls=settings.max_llm_calls_per_turn,
+        )
 
     @provide
     def session_service(self, settings: Settings) -> BaseSessionService:
