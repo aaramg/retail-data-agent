@@ -32,11 +32,14 @@ from retail_agent.domain.thelook import THELOOK_CATALOG
 from retail_agent.domain.user_directory import UnknownUserError, UserDirectory, UserProfile
 from retail_agent.domain.user_scope import UserScope
 from retail_agent.domain.warehouse import Warehouse
-from tests.fakes import InMemoryReportStore
+from tests.fakes import InMemoryMetricsStore, InMemoryReportStore
 
 
 class ScriptedModel(BaseLlm):
-    """Requests deletion of reports mentioning "Outerwear", then reports what the tool returned."""
+    """Makes one tool call (by default: delete reports mentioning "Outerwear"), then reports what the tool returned."""
+
+    tool_name: str = "delete_reports"
+    tool_args: dict[str, Any] = {"mentioning": "Outerwear", "conversation": "any"}  # noqa: RUF012  # pydantic copies defaults
 
     @classmethod
     def supported_models(cls) -> list[str]:
@@ -51,7 +54,7 @@ class ScriptedModel(BaseLlm):
     ) -> AsyncGenerator[LlmResponse, None]:
         tool_result = last_tool_result(llm_request)
         if tool_result is None:
-            call = types.FunctionCall(name="delete_reports", args={"mentioning": "Outerwear", "conversation": "any"})
+            call = types.FunctionCall(name=self.tool_name, args=self.tool_args)
             yield LlmResponse(content=types.Content(role="model", parts=[types.Part(function_call=call)]))
         else:
             text = f"Tool said: {tool_result.get('status')}"
@@ -79,7 +82,9 @@ class OneUser(UserDirectory):
         return UserProfile(display_name="Ann", scope=UserScope.unrestricted("ann"))
 
 
-def open_chat(library: ReportLibrary) -> ChatSession:
+def open_chat(
+    library: ReportLibrary, metrics: InMemoryMetricsStore | None = None, model: ScriptedModel | None = None
+) -> ChatSession:
     query_service = QueryService(
         SqlPolicy(THELOOK_CATALOG),
         NoWarehouse(),
@@ -87,16 +92,17 @@ def open_chat(library: ReportLibrary) -> ChatSession:
         QueryLimits(max_scan_bytes=1, max_rows=1),
     )
     app = build_analyst_app(
-        ScriptedModel(model="scripted-1"),
+        model or ScriptedModel(model="scripted-1"),
         AnalystInstruction(THELOOK_CATALOG, max_rows=1),
         AnalysisTools(query_service),
         ReportTools(library),
-        max_tool_retries=0,
+        max_tool_retries=2,
         max_llm_calls=5,
         thinking_level="minimal",
     )
     runner = Runner(app=app, session_service=InMemorySessionService())
-    return asyncio.run(AnalystChat(runner, OneUser(), max_llm_calls=5).open("ann"))
+    chat = AnalystChat(runner, OneUser(), metrics or InMemoryMetricsStore(), max_llm_calls=5, primary_model="scripted")
+    return asyncio.run(chat.open("ann"))
 
 
 def library_with_reports() -> ReportLibrary:
@@ -151,3 +157,26 @@ def test_delete_reports_decline_is_not_counted_as_a_tool_failure() -> None:
 
     assert error is None
     assert "not an error" in DECLINED["message"]
+
+
+def test_delete_reports_pause_and_resume_recorded_as_separate_turns() -> None:
+    metrics = InMemoryMetricsStore()
+    chat = open_chat(library_with_reports(), metrics)
+    paused = asyncio.run(chat.ask("Delete my outerwear reports"))
+    assert paused.pending_confirmation is not None
+
+    asyncio.run(chat.decide(paused.pending_confirmation, approved=True))
+
+    assert [turn.stop_reason for turn in metrics.turns] == ["awaiting_confirmation", "answered"]
+    assert metrics.turns[1].question == "(confirmation approved)"
+    assert all(turn.invocation_id for turn in metrics.turns)
+
+
+def test_rejected_query_counted_even_after_retry_plugin_rewrites_the_result() -> None:
+    metrics = InMemoryMetricsStore()
+    model = ScriptedModel(model="scripted-1", tool_name="run_query", tool_args={"sql": "DELETE FROM orders WHERE TRUE"})
+    chat = open_chat(library_with_reports(), metrics, model)
+
+    asyncio.run(chat.ask("Remove all orders"))
+
+    assert metrics.turns[0].rejected_queries == 1

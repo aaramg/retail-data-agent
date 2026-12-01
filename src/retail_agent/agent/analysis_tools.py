@@ -60,16 +60,18 @@ def execute_query(query_service: QueryService, sql: str, scope: UserScope) -> di
     except WarehouseUnavailableError as error:
         logger.warning("Warehouse unavailable for user %s: %s", scope.user_id, error)
         return {"status": "unavailable", "message": "The data source is temporarily unavailable."}
-    if sanitized.redactions:
-        logger.warning("Sanitizer redacted %d cells for user %s: SQL policy gap", sanitized.redactions, scope.user_id)
     result = sanitized.result
-    return {
+    payload: dict[str, Any] = {
         "status": "ok",
         "columns": list(result.columns),
         "rows": [[to_json_value(value) for value in row] for row in result.rows],
         "row_count": len(result.rows),
         "truncated": result.truncated,
     }
+    if sanitized.redactions:
+        logger.warning("Sanitizer redacted %d cells for user %s: SQL policy gap", sanitized.redactions, scope.user_id)
+        payload["redacted_cells"] = sanitized.redactions
+    return payload
 
 
 def to_json_value(value: CellValue) -> str | int | float | bool | None:

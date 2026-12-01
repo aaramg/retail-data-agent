@@ -17,6 +17,7 @@ from google.genai import types
 from retail_agent.agent.analysis_tools import AnalysisTools
 from retail_agent.agent.analyst import build_analyst_app
 from retail_agent.agent.chat import AnalystChat
+from retail_agent.agent.inspection import TurnInspector
 from retail_agent.agent.instruction import AnalystInstruction
 from retail_agent.agent.report_tools import ReportTools
 from retail_agent.config import Settings
@@ -26,13 +27,18 @@ from retail_agent.domain.report_library import ReportLibrary, ReportStore
 from retail_agent.domain.result_sanitizer import ResultSanitizer
 from retail_agent.domain.sql_policy import SqlPolicy
 from retail_agent.domain.thelook import THELOOK_CATALOG
+from retail_agent.domain.trace import TraceReader
+from retail_agent.domain.turn_metrics import MetricsStore
 from retail_agent.domain.user_directory import UserDirectory
 from retail_agent.domain.warehouse import Warehouse
 from retail_agent.infra.bigquery_warehouse import BigQueryWarehouse
+from retail_agent.infra.sqlite_metrics_store import SqliteMetricsStore
 from retail_agent.infra.sqlite_report_store import SqliteReportStore
 from retail_agent.infra.toml_user_directory import TomlUserDirectory
+from retail_agent.infra.tracing import SqliteTraceReader, enable_local_tracing
 
 JOB_LABELS = {"app": "retail-data-agent"}
+TRACES_FILE = "traces.db"
 
 
 class AppProvider(Provider):
@@ -132,9 +138,30 @@ class AppProvider(Provider):
         return Runner(app=app, session_service=session_service)
 
     @provide
-    def analyst_chat(self, runner: Runner, directory: UserDirectory, settings: Settings) -> AnalystChat:
-        return AnalystChat(runner, directory, max_llm_calls=settings.max_llm_calls_per_turn)
+    def metrics_store(self, settings: Settings) -> MetricsStore:
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        return SqliteMetricsStore(settings.data_dir / "metrics.db")
+
+    @provide
+    def trace_reader(self, settings: Settings) -> TraceReader:
+        return SqliteTraceReader(settings.data_dir / TRACES_FILE)
+
+    turn_inspector = provide(TurnInspector)
+
+    @provide
+    def analyst_chat(
+        self, runner: Runner, directory: UserDirectory, metrics: MetricsStore, settings: Settings
+    ) -> AnalystChat:
+        return AnalystChat(
+            runner,
+            directory,
+            metrics,
+            max_llm_calls=settings.max_llm_calls_per_turn,
+            primary_model=settings.primary_model,
+        )
 
 
 def build_container(settings: Settings) -> Container:
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    enable_local_tracing(settings.data_dir / TRACES_FILE)
     return make_container(AppProvider(settings))

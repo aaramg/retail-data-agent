@@ -1,4 +1,5 @@
-"""Entry point: `retail-agent --user <id>` opens an interactive chat with the analyst.
+"""Entry points: `retail-agent chat --user <id>` opens the chat; `retail-agent stats` summarizes agent metrics;
+`retail-agent trace [invocation id]` shows one turn's messages and spans (the latest turn by default).
 
 This is the outermost boundary, so it is where unexpected errors are caught and logged: a failed turn is reported
 and the chat continues.
@@ -17,9 +18,18 @@ from pydantic import ValidationError
 from rich.console import Console
 
 from retail_agent.agent.chat import AnalystChat, ChatSession
+from retail_agent.agent.inspection import TurnInspector
 from retail_agent.agent.turn import TurnResult
-from retail_agent.cli.rendering import render_confirmation_request, render_error, render_turn, render_welcome
+from retail_agent.cli.rendering import (
+    render_confirmation_request,
+    render_error,
+    render_inspection,
+    render_stats,
+    render_turn,
+    render_welcome,
+)
 from retail_agent.config import Settings
+from retail_agent.domain.turn_metrics import MetricsStore, summarize
 from retail_agent.domain.user_directory import UnknownUserError
 from retail_agent.wiring import build_container
 
@@ -41,15 +51,40 @@ def main() -> None:
     configure_logging(settings.data_dir)
     container = build_container(settings)
     try:
-        asyncio.run(run_chat(container, arguments.user, console))
+        if arguments.command == "chat":
+            asyncio.run(run_chat(container, arguments.user, console))
+        elif arguments.command == "stats":
+            show_stats(container, arguments.last, console)
+        else:
+            asyncio.run(show_trace(container, arguments.invocation_id, console))
     finally:
         container.close()
 
 
 def parse_arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="retail-agent", description="Chat with the retail data analyst.")
-    parser.add_argument("--user", required=True, help="Profile id from config/users.toml, e.g. 'ceo'.")
+    parser = argparse.ArgumentParser(prog="retail-agent", description="Retail data analyst.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    chat = commands.add_parser("chat", help="Chat with the analyst.")
+    chat.add_argument("--user", required=True, help="Profile id from config/users.toml, e.g. 'ceo'.")
+    stats = commands.add_parser("stats", help="Summarize agent metrics over recent turns.")
+    stats.add_argument("--last", type=int, default=50, help="How many recent turns to include (default 50).")
+    trace = commands.add_parser("trace", help="Show one turn's messages and spans.")
+    trace.add_argument("invocation_id", nargs="?", help="Invocation id from 'stats'; the latest turn if omitted.")
     return parser.parse_args(argv)
+
+
+def show_stats(container: Container, last: int, console: Console) -> None:
+    recent = container.get(MetricsStore).recent(limit=last)
+    render_stats(console, summarize(recent), recent[:10])
+
+
+async def show_trace(container: Container, invocation_id: str | None, console: Console) -> None:
+    try:
+        inspection = await container.get(TurnInspector).inspect(invocation_id)
+    except LookupError as error:
+        render_error(console, str(error))
+        return
+    render_inspection(console, inspection)
 
 
 def configure_logging(data_dir: Path) -> None:

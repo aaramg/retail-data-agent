@@ -174,7 +174,11 @@ adds a storage cost and a lifecycle to manage, for a static prefix that is curre
 On a paid tier or Vertex AI, steps 2 and later of a multi-step turn and later turns of a session share long prefixes
 and should hit the cache.
 
-**Trade-offs.** No savings on the free tier. The static prefix (~1,300 tokens) is too short to be shared across
+**Update (same day, larger sample).** Turn metrics over later runs show implicit caching does work on the free tier
+for multi-step turns: 6,049 of 35,991 input tokens (~17%) were served from cache. The first measurement (0 cached)
+was too small a sample; the earlier statement that Flash-Lite gets no caching on the free tier was wrong.
+
+**Trade-offs.** Savings on the free tier are modest. The static prefix (~1,300 tokens) is too short to be shared across
 users on its own. If retrieved golden-bucket examples are added to the prompt, they go after the static prefix and
 before the user context, so they don't break it. A planned refinement: move the per-user context out of the system
 instruction (ADK `static_instruction` for the fixed part, `instruction` for the per-user part), so the static prefix

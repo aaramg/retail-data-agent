@@ -1,6 +1,7 @@
 """Test doubles for ports, shared by tests in several layers."""
 
 from retail_agent.domain.report_library import Report, ReportStore
+from retail_agent.domain.turn_metrics import MetricsStore, TurnRecord
 
 
 class InMemoryReportStore(ReportStore):
@@ -19,3 +20,14 @@ class InMemoryReportStore(ReportStore):
         for report_id in doomed:
             del self.reports[report_id]
         return len(doomed)
+
+
+class InMemoryMetricsStore(MetricsStore):
+    def __init__(self) -> None:
+        self.turns: list[TurnRecord] = []
+
+    def record(self, turn: TurnRecord) -> None:
+        self.turns.append(turn)
+
+    def recent(self, limit: int) -> tuple[TurnRecord, ...]:
+        return tuple(reversed(self.turns))[:limit]

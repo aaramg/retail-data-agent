@@ -2,9 +2,14 @@
 
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.markup import escape
 from rich.panel import Panel
+from rich.table import Table
 
+from retail_agent.agent.inspection import TurnInspection
 from retail_agent.agent.turn import PendingConfirmation, StopReason, TurnResult
+from retail_agent.domain.trace import TraceSpan
+from retail_agent.domain.turn_metrics import MetricsSummary, TurnRecord
 
 
 def render_welcome(console: Console, display_name: str) -> None:
@@ -31,3 +36,79 @@ def describe_cost(result: TurnResult) -> str:
 
 def render_error(console: Console, message: str) -> None:
     console.print(f"[red]{message}[/red]")
+
+
+def render_stats(console: Console, summary: MetricsSummary, recent: tuple[TurnRecord, ...]) -> None:
+    overview = Table(title=f"Agent metrics over the last {summary.turns} turns", show_header=False)
+    for label, value in stats_rows(summary):
+        overview.add_row(label, value)
+    console.print(overview)
+    turns = Table(title="Recent turns")
+    for column in ("when", "user", "question", "stop", "steps", "queries", "rej/inv", "s", "invocation"):
+        turns.add_column(column)
+    for turn in recent:
+        turns.add_row(
+            f"{turn.recorded_at:%m-%d %H:%M}",
+            turn.user_id,
+            turn.question[:40],
+            turn.stop_reason,
+            str(turn.steps),
+            str(turn.queries),
+            f"{turn.rejected_queries}/{turn.invalid_queries}",
+            f"{turn.seconds:.1f}",
+            turn.invocation_id,
+        )
+    console.print(turns)
+
+
+def stats_rows(summary: MetricsSummary) -> list[tuple[str, str]]:
+    stop_reasons = ", ".join(f"{reason} {count}" for reason, count in sorted(summary.stop_reasons.items()))
+    return [
+        ("Stop reasons", stop_reasons or "-"),
+        ("Turns with SQL refused by the policy", str(summary.turns_with_rejected_sql)),
+        ("Turns with SQL refused by BigQuery", str(summary.turns_with_invalid_sql)),
+        ("Turns where the sanitizer redacted data (policy gap)", str(summary.turns_with_redactions)),
+        ("Turns served by the fallback model", str(summary.turns_on_fallback_model)),
+        ("Average steps per turn", f"{summary.average_steps}"),
+        ("Latency p50 / p95", f"{summary.p50_seconds:.1f} s / {summary.p95_seconds:.1f} s"),
+        ("Input tokens (cache hit ratio)", f"{summary.input_tokens:,} ({summary.cache_hit_ratio:.0%})"),
+    ]
+
+
+def render_inspection(console: Console, inspection: TurnInspection) -> None:
+    record = inspection.record
+    console.print(
+        Panel(
+            f"{record.question}\n[dim]{record.user_id} · {record.stop_reason} · {record.steps} steps · "
+            f"{record.queries} queries · {record.seconds:.1f} s · {', '.join(record.models)}[/dim]",
+            title=f"Turn {record.invocation_id}",
+        )
+    )
+    console.print("[bold]Messages[/bold]")
+    for message in inspection.messages:
+        style = MESSAGE_STYLES[message.kind]
+        console.print(f"[{style}]{message.author:>8} {message.kind:<11}[/] {escape(message.text)}")
+    console.print("\n[bold]Spans[/bold]")
+    for depth, span in span_tree(inspection.spans):
+        error = f"  [red]{escape(span.error)}[/red]" if span.error else ""
+        console.print(f"{'  ' * depth}{escape(span.name)} [dim]{span.milliseconds} ms[/dim]{error}")
+
+
+MESSAGE_STYLES = {"text": "cyan", "tool_call": "magenta", "tool_result": "green"}
+
+
+def span_tree(spans: tuple[TraceSpan, ...]) -> list[tuple[int, TraceSpan]]:
+    known = {span.span_id for span in spans}
+    children: dict[str | None, list[TraceSpan]] = {}
+    for span in spans:
+        parent = span.parent_span_id if span.parent_span_id in known else None
+        children.setdefault(parent, []).append(span)
+    ordered: list[tuple[int, TraceSpan]] = []
+
+    def walk(parent: str | None, depth: int) -> None:
+        for child in children.get(parent, []):
+            ordered.append((depth, child))
+            walk(child.span_id, depth + 1)
+
+    walk(None, 0)
+    return ordered
