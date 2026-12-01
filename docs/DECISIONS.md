@@ -180,3 +180,34 @@ before the user context, so they don't break it. A planned refinement: move the 
 instruction (ADK `static_instruction` for the fixed part, `instruction` for the per-user part), so the static prefix
 is byte-identical across users.
 
+---
+
+## D6. Reasoning depth: `thinking_level = medium`
+
+*Date: 2026-12-01. Status: accepted.*
+
+**Context.** Flash-Lite models default to minimal thinking. Evaluation showed arithmetic errors in answers at that
+level ($6.15 instead of $96.15; +$1,636.70 instead of +$1,637.00). A direct probe on a share calculation gave wrong
+results at `minimal` on both lite models (41.77% and 41.2%, correct is 40.85%) and correct results at `medium`.
+
+**Options considered.** `minimal` (default, fastest), `low`, `medium`, `high`. Reasoning depth is set as a
+parameter, not with prose such as "think step by step".
+
+**Measured.** Same 12 evaluation questions (dev + held-out), `minimal` vs `medium`:
+
+| | minimal | medium |
+|---|---|---|
+| Derived numbers checked by hand | 2 known errors | all ~25 correct |
+| Steps per analytic question | 2–5 | 2–5 (more often 3–5) |
+| Latency, analytic questions | ~4–13 s | ~6–17 s |
+| Behaviour | picks one metric definition silently | checks data bounds, shows alternative definitions (e.g. AOV over all orders vs. active orders) |
+
+**Decision.** `medium` by default, configurable via `AGENT_THINKING_LEVEL`, fixed for the whole conversation.
+
+**Why.** Correct numbers matter more than a few seconds: executives act on them. Latency stays within the client's
+10–30 s target.
+
+**Trade-offs.** More steps and tokens on analytic questions, which uses more of the free-tier 15 RPM. The fallback
+model at `medium` was much slower in one probe (~49 s), so a fallback-served turn can be slow. The level is not
+changed mid-conversation because that invalidates the implicit cache (D5).
+

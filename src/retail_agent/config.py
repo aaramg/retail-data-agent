@@ -1,6 +1,7 @@
 """Runtime configuration, read from the environment and `.env`. Model names and limits are configuration, not code."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
     primary_model: str = "gemini-3.5-flash-lite"
     fallback_model: str = "gemini-3.1-flash-lite"
     model_http_attempts: PositiveInt = 2
+    thinking_level: Literal["minimal", "low", "medium", "high"] = "medium"
 
     max_llm_calls_per_turn: PositiveInt = 8
     max_tool_retries: int = Field(default=2, ge=0)

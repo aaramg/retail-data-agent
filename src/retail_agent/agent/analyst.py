@@ -4,6 +4,7 @@ from google.adk.agents import LlmAgent
 from google.adk.apps import App
 from google.adk.models import BaseLlm
 from google.adk.tools.function_tool import FunctionTool
+from google.genai import types
 
 from retail_agent.agent.analysis_tools import AnalysisTools
 from retail_agent.agent.instruction import AnalystInstruction
@@ -19,6 +20,7 @@ def build_analyst_app(
     tools: AnalysisTools,
     max_tool_retries: int,
     max_llm_calls: int,
+    thinking_level: str,
 ) -> App:
     analyst = LlmAgent(
         name="analyst",
@@ -26,6 +28,15 @@ def build_analyst_app(
         model=model,
         instruction=instruction,
         tools=[FunctionTool(tools.run_query)],
+        generate_content_config=reasoning_config(thinking_level),
     )
     retry_plugin = ToolResultRetryPlugin(max_retries=max_tool_retries, throw_exception_if_retry_exceeded=False)
     return App(name=APP_NAME, root_agent=analyst, plugins=[retry_plugin, SoftBudgetPlugin(max_llm_calls)])
+
+
+def reasoning_config(thinking_level: str) -> types.GenerateContentConfig:
+    """Reasoning depth is a parameter, not prose. It stays fixed for the whole conversation, because changing it
+    invalidates the implicit cache."""
+    return types.GenerateContentConfig(
+        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking_level.upper()))
+    )

@@ -103,6 +103,7 @@ class AppProvider(Provider):
             tools,
             max_tool_retries=settings.max_tool_retries,
             max_llm_calls=settings.max_llm_calls_per_turn,
+            thinking_level=settings.thinking_level,
         )
 
     @provide
