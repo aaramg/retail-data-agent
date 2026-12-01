@@ -1,6 +1,12 @@
 """Entry point for `adk web` — a development UI only, never part of the product.
 
-Run from the repository root:  adk web dev/adk_web   (then open http://localhost:8000)
+Run from the repository root, on the same session store as the CLI:
+
+    adk web --session_service_uri sqlite:///.data/sessions.db dev/adk_web
+
+then open http://localhost:8000/dev-ui/?app=retail_data_agent&userId=ceo. Conversations started in the CLI appear in
+the session list with every event (messages, tool calls with their SQL, tool results, state changes). Span timings are
+shown for runs made inside `adk web`; CLI runs keep theirs in `retail-agent trace`.
 
 `adk web` creates its own sessions, which lack the user scope the agent requires. The plugin below gives each new
 session the profile named by ADK_WEB_USER (default "ceo") from config/users.toml, the same way the CLI does at
