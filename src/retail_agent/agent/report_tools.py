@@ -12,6 +12,12 @@ from retail_agent.domain.report_library import Report, ReportLibrary
 
 logger = logging.getLogger(__name__)
 
+DECLINED = {
+    "status": "declined_by_user",
+    "message": "The user chose not to delete these reports. This is their decision, not an error: do not retry the "
+    "deletion or ask again; acknowledge it and continue with the conversation.",
+}
+
 
 class ReportTools:
     def __init__(self, library: ReportLibrary) -> None:
@@ -66,8 +72,9 @@ class ReportTools:
                 reports.
 
         Returns:
-            status "nothing_to_delete", "awaiting_confirmation" (with the matching titles), "cancelled", or
-            "deleted" with the number deleted.
+            status "nothing_to_delete"; "awaiting_confirmation" with the matching titles; "declined_by_user" when
+            the user said no, which is their decision and not an error, so do not retry; or "deleted" with the
+            number deleted.
         """
         owner_id = read_user_scope(tool_context.state).user_id
         confirmation = tool_context.tool_confirmation
@@ -81,8 +88,8 @@ class ReportTools:
             )
             return {"status": "awaiting_confirmation", "reports": [report.title for report in matches]}
         if not confirmation.confirmed:
-            logger.info("Deletion cancelled by user %s", owner_id)
-            return {"status": "cancelled"}
+            logger.info("Deletion declined by user %s", owner_id)
+            return dict(DECLINED)
         report_ids = confirmed_report_ids(confirmation.payload)
         deleted = await asyncio.to_thread(self._library.delete, owner_id, report_ids)
         logger.info("User %s confirmed deletion: %d reports deleted (%s)", owner_id, deleted, sorted(report_ids))

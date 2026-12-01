@@ -20,7 +20,8 @@ from retail_agent.agent.analysis_tools import AnalysisTools
 from retail_agent.agent.analyst import build_analyst_app
 from retail_agent.agent.chat import AnalystChat, ChatSession
 from retail_agent.agent.instruction import AnalystInstruction
-from retail_agent.agent.report_tools import ReportTools
+from retail_agent.agent.report_tools import DECLINED, ReportTools
+from retail_agent.agent.tool_retry_plugin import ToolResultRetryPlugin
 from retail_agent.agent.turn import StopReason
 from retail_agent.domain.query_result import QueryResult
 from retail_agent.domain.query_service import QueryLimits, QueryService
@@ -140,4 +141,13 @@ def test_delete_reports_anything_but_yes_deletes_nothing() -> None:
     resumed = asyncio.run(chat.decide(paused.pending_confirmation, approved=False))
 
     assert len(library.list("ann")) == 3
-    assert resumed.answer == "Tool said: cancelled"
+    assert resumed.answer == "Tool said: declined_by_user"
+
+
+def test_delete_reports_decline_is_not_counted_as_a_tool_failure() -> None:
+    plugin = ToolResultRetryPlugin(max_retries=2)
+
+    error = asyncio.run(plugin.extract_error_from_result(result=dict(DECLINED)))
+
+    assert error is None
+    assert "not an error" in DECLINED["message"]
