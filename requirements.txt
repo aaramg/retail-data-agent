@@ -24,3 +24,6 @@ python-dotenv==1.2.4
 # CLI
 rich==15.0.0
 prompt-toolkit==3.0.53
+
+# This project, editable, so `pip install -r requirements.txt` is the only install step.
+-e .

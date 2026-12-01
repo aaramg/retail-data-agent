@@ -48,7 +48,7 @@ So the process is part of the deliverable:
 
 - Install: `pip install -r requirements-dev.txt` (Python 3.11+)
 - Run tests: `pytest`
-- Run linter: `ruff check .`
+- Run linter: `ruff check . && ruff format --check .`
 - Run type check: `mypy src/`
 
 ## Architecture Layers
@@ -128,6 +128,8 @@ The provided `bq_client.py` is an infra adapter and belongs in `infra/`.
   it's an integration test and lives in `tests/integration/`, skipped when credentials are absent.
 - **Mock at the boundary, not in the middle** — fake the port (LLM, warehouse, report store), not internal functions.
 - **Test naming** — `test_<unit>_<scenario>_<expected>()`, e.g. `test_sql_guard_ddl_statement_rejected()`.
+- **Architecture tests** — `tests/architecture/` enforces the Dependency Rule by reading imports statically. A new
+  forbidden import fails the build; extend `FORBIDDEN_IMPORTS` when a new layer or vendor SDK appears.
 - **Each layer tests its own logic** — `tests/domain/` for rules, `tests/agent/` with a fake LLM,
   `tests/infra/` against fakes.
 

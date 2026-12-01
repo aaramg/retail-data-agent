@@ -1,0 +1,58 @@
+# Package metadata and tool configuration.
+# Dependencies are pinned in requirements.txt (installed with `pip install -r requirements.txt`, which also
+# installs this package in editable mode), so they are intentionally not repeated here.
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "retail-data-agent"
+version = "0.1.0"
+description = "Data analysis chat agent for retail executives over BigQuery, built with Google ADK."
+requires-python = ">=3.11"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["src", "tests"]
+# Provided with the brief and kept unmodified; our BigQuery adapter in infra/ supersedes it.
+extend-exclude = ["src/bq_client.py"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # import order
+    "N",        # naming
+    "UP",       # modern syntax
+    "B",        # bugbear
+    "SIM",      # simplifications
+    "RUF",      # ruff-specific
+    "BLE",      # no blind `except Exception`
+    "G",        # logging: format args, not f-strings
+    "T20",      # no print in library code
+    "ARG",      # unused arguments
+    "RET",      # return consistency
+    "PT",       # pytest style
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/retail_agent/cli/**" = ["T20"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+packages = ["retail_agent"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs network and credentials (Gemini key, GCP); skipped when they are absent",
+]

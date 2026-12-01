@@ -21,3 +21,8 @@ traces/
 
 # private notes (job context, drafts)
 .local/
+
+# packaging
+*.egg-info/
+build/
+dist/
