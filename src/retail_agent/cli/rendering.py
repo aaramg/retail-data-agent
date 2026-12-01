@@ -19,7 +19,8 @@ def render_turn(console: Console, result: TurnResult) -> None:
 
 def describe_cost(result: TurnResult) -> str:
     models = ", ".join(result.models) or "no model"
-    return f"{result.llm_calls} LLM calls · {result.queries} queries · {result.seconds} s · {models}"
+    tokens = f"{result.input_tokens:,} input tokens ({result.cached_tokens:,} cached)"
+    return f"{result.llm_calls} LLM calls · {result.queries} queries · {tokens} · {result.seconds} s · {models}"
 
 
 def render_error(console: Console, message: str) -> None:

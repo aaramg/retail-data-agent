@@ -142,3 +142,41 @@ ADK session state, not through the container, because it changes with every conv
 **Trade-offs.** An extra dependency and a concept reviewers may not expect in a CLI prototype. Mitigated by keeping
 it to one module, with a short explanation in the code walkthrough.
 
+---
+
+## D5. Prompt caching: rely on Gemini implicit caching, order the prompt from static to volatile
+
+*Date: 2026-12-01. Status: accepted.*
+
+**Context.** Every step of a turn resends the system instruction, tool declarations and conversation history, so
+input tokens grow with each step and each turn. Gemini offers two caching mechanisms:
+
+- **Implicit caching** is automatic on Gemini 2.5 and newer. It matches the request prefix token by token, has no
+  storage fee, and gives a 90% discount on Gemini 3 (95% on Gemini 4). It needs a prefix of at least 4,096 tokens
+  on Gemini 3 and 4 models. Anything that differs early in the request (a timestamp, a reordered tool list, a
+  changed thinking level) breaks the cache for everything after it.
+- **Explicit caching** (ADK `ContextCacheConfig`) creates a named cache with a TTL and an hourly storage fee. It
+  is not supported on Gemini 4 models.
+
+**Measured (2026-12-01, free tier, `gemini-3.5-flash-lite`).** The system instruction plus one question is about
+1,300 tokens. A 4-step turn sends about 10,400 input tokens in total. No tokens were served from cache, which is
+consistent with the pricing page (context caching is not available on the free tier for Flash-Lite) and with the
+first steps sitting below the 4,096-token minimum.
+
+**Decision.**
+- Rely on implicit caching. Do not configure explicit caching.
+- Order every request from static to volatile: rules, schema and catalog notes first; date and user context last;
+  the tool list fixed in content and order; no thinking-level changes within a conversation.
+- Report input and cached tokens per turn, so the cache hit rate is a tracked metric.
+
+**Why.** Implicit caching costs nothing to set up and is the only mechanism Gemini 4 supports. Explicit caching
+adds a storage cost and a lifecycle to manage, for a static prefix that is currently below its minimum size anyway.
+On a paid tier or Vertex AI, steps 2 and later of a multi-step turn and later turns of a session share long prefixes
+and should hit the cache.
+
+**Trade-offs.** No savings on the free tier. The static prefix (~1,300 tokens) is too short to be shared across
+users on its own. If retrieved golden-bucket examples are added to the prompt, they go after the static prefix and
+before the user context, so they don't break it. A planned refinement: move the per-user context out of the system
+instruction (ADK `static_instruction` for the fixed part, `instruction` for the per-user part), so the static prefix
+is byte-identical across users.
+

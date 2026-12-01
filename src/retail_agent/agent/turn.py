@@ -34,6 +34,8 @@ class TurnResult(BaseModel):
     stop_reason: StopReason
     llm_calls: int
     queries: int
+    input_tokens: int
+    cached_tokens: int
     models: tuple[str, ...]
     seconds: float
 
@@ -43,11 +45,15 @@ class _TurnTally:
         self.answer_parts: list[str] = []
         self.llm_calls = 0
         self.queries = 0
+        self.input_tokens = 0
+        self.cached_tokens = 0
         self.models: list[str] = []
 
     def record(self, event: Event) -> None:
         if event.usage_metadata is not None and not event.partial:
             self.llm_calls += 1
+            self.input_tokens += event.usage_metadata.prompt_token_count or 0
+            self.cached_tokens += event.usage_metadata.cached_content_token_count or 0
             if event.model_version and event.model_version not in self.models:
                 self.models.append(event.model_version)
         self.queries += sum(1 for call in event.get_function_calls() if call.name == QUERY_TOOL_NAME)
@@ -83,6 +89,8 @@ async def run_turn(runner: Runner, user_id: str, session_id: str, text: str, max
         stop_reason=stop_reason,
         llm_calls=tally.llm_calls,
         queries=tally.queries,
+        input_tokens=tally.input_tokens,
+        cached_tokens=tally.cached_tokens,
         models=tuple(tally.models),
         seconds=round(time.perf_counter() - started, 1),
     )
