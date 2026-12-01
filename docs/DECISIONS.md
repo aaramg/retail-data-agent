@@ -105,3 +105,40 @@ does not depend on our code being correct.
 
 **Trade-offs.** One extra API round trip per query. The dry run itself is free. `thelook_ecommerce` is small (~45 MB),
 so the cap matters here as a principle. A production warehouse would be terabytes.
+
+---
+
+## D4. Dependency injection: Dishka, confined to the composition root
+
+*Date: 2026-12-01. Status: accepted.*
+
+**Context.** The code follows Clean Architecture: domain rules in the center, adapters for BigQuery, Gemini, the
+report store and traces at the edges, connected through ports (abstract base classes). Something has to build the
+concrete adapters and hand them to the classes that need them, with two lifetimes: objects that live for the whole
+process (clients, stores, config) and objects that live for one question (user context, trace context).
+
+**Options considered.**
+
+| Option | For | Against |
+|---|---|---|
+| Manual wiring (a function in `wiring.py`) | No dependency, fully explicit | Lifetimes, finalization and test overrides are hand-written; grows awkward as adapters multiply |
+| Dishka | Explicit provider classes, `APP`/`REQUEST` scopes, async finalization, provider overrides for tests; small, typed, framework-agnostic | One more dependency; a DI container can look heavy for a CLI prototype |
+| `dependency-injector` | Mature, widely known | Heavier API, container declarations leak into application code more easily |
+
+**Decision.** Dishka (`dishka==1.10.1`), used **only** in the composition root (`wiring.py`, plus the CLI entry
+point that opens the container).
+
+**Why.** In Robert C. Martin's terms, `Main` is the dirtiest component: it knows every concrete class, creates them,
+and plugs them into the policy. Everything else depends only on abstractions. Dishka gives that `Main` a declarative
+shape (similar to `@Configuration`/`@Bean` in Spring) with explicit lifetimes, while the rest of the code stays plain
+constructor injection. Because no other module imports Dishka, the framework can be replaced by manual wiring
+without touching domain, agent or infra code ("don't marry the framework").
+
+**How it fits ADK.** ADK, not Dishka, invokes tools. Tools are therefore methods on small classes (for example a
+query tool that receives the SQL policy and the warehouse port in its constructor). Dishka builds those classes at
+startup and the agent is assembled from them. Per-conversation data such as the user's allowed brands travels through
+ADK session state, not through the container, because it changes with every conversation.
+
+**Trade-offs.** An extra dependency and a concept reviewers may not expect in a CLI prototype. Mitigated by keeping
+it to one module, with a short explanation in the code walkthrough.
+

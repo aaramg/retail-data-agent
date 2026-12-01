@@ -13,6 +13,9 @@ pyarrow==26.0.1
 # SQL guard
 sqlglot==30.35.0
 
+# Dependency injection (composition root only)
+dishka==1.10.1
+
 # Config
 pydantic==2.14.4
 pydantic-settings==2.16.3

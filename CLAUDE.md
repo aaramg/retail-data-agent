@@ -60,7 +60,7 @@ src/retail_agent/
   infra/       -- adapters: BigQuery, Gemini, report store, trace writer (vendor SDKs live only here)
   cli/         -- interactive chat loop (thin presentation layer)
   config.py    -- Pydantic settings (shared, not inside any layer)
-  wiring.py    -- composition root: builds adapters and injects them
+  wiring.py    -- composition root: Dishka providers and container (the only module that imports dishka)
 ```
 
 The `domain/` layer decides. The `agent/` layer orchestrates. The `infra/` layer adapts. The `cli/` layer presents.
@@ -114,6 +114,10 @@ The provided `bq_client.py` is an infra adapter and belongs in `infra/`.
   not `typing.Protocol` — ABCs are explicit, IDE-navigable, and make the hierarchy visible.
 - **Anti-Corruption Layer** — translate vendor types at the boundary. ADK events, `google.genai` types, BigQuery rows and
   DataFrames, Gemini responses do not leak into domain logic.
+- **Composition root (Uncle Bob's "Main")** — Dishka wires everything in `wiring.py` and nowhere else. Domain,
+  agent and infra classes take dependencies through their constructors and never import `dishka` (no `@inject`,
+  no `FromDishka` outside `wiring.py`/`cli/` entry point). Lifetimes: `Scope.APP` for clients, stores and config;
+  `Scope.REQUEST` for per-question context. Tests build objects directly or override providers with fakes.
 - **Config ownership** — configuration lives in `config.py`, not inside a layer. Prefer passing primitives
   or narrow config objects over the whole `Settings` class.
 - **SRP at module level** — each module has one reason to change. If a module mixes concerns, split it.
