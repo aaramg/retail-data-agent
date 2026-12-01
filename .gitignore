@@ -29,3 +29,4 @@ dist/
 
 # local runtime data (sessions, saved reports, traces, logs)
 .data/
+eval_dump.json
