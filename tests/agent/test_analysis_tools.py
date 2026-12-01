@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from retail_agent.agent.analysis_tools import execute_query, to_json_value
+from retail_agent.agent.analysis_tools import EMPTY_RESULT_NOTE, execute_query, to_json_value
 from retail_agent.agent.tool_retry_plugin import ToolResultRetryPlugin
 from retail_agent.domain.query_result import CellValue, QueryResult
 from retail_agent.domain.query_service import QueryLimits, QueryService
@@ -49,6 +49,13 @@ def test_execute_query_success_returns_json_ready_rows() -> None:
         "row_count": 1,
         "truncated": False,
     }
+
+
+def test_execute_query_empty_result_carries_a_note_to_check_filters() -> None:
+    payload = execute_query(service_with(QueryResult(columns=("n",), rows=())), "SELECT 1 FROM orders", CEO)
+
+    assert payload["status"] == "ok"
+    assert payload["note"] == EMPTY_RESULT_NOTE
 
 
 def test_execute_query_policy_violation_returns_rejected_with_message() -> None:

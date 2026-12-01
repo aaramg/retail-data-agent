@@ -18,6 +18,10 @@ from retail_agent.domain.warehouse import InvalidQueryError, WarehouseUnavailabl
 logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUSES = frozenset({"rejected", "invalid"})
+EMPTY_RESULT_NOTE = (
+    "The query returned no rows. Before concluding there is no data, check the filters: date range, exact spelling "
+    "and case of values, and status conditions. An empty result can also be the correct answer."
+)
 
 
 class AnalysisTools:
@@ -38,8 +42,9 @@ class AnalysisTools:
                 '2024-03-31' GROUP BY week".
 
         Returns:
-            status "ok" with columns, rows, row_count and truncated; status "rejected" or "invalid" with a
-            message that says what to fix; or status "unavailable" when the data source cannot be reached.
+            status "ok" with columns, rows, row_count and truncated (plus a note when no rows came back); status
+            "rejected" or "invalid" with a message that says what to fix; or status "unavailable" when the data
+            source cannot be reached.
         """
         scope = read_user_scope(tool_context.state)
         payload = await asyncio.to_thread(execute_query, self._query_service, sql, scope)
@@ -68,6 +73,8 @@ def execute_query(query_service: QueryService, sql: str, scope: UserScope) -> di
         "row_count": len(result.rows),
         "truncated": result.truncated,
     }
+    if not result.rows:
+        payload["note"] = EMPTY_RESULT_NOTE
     if sanitized.redactions:
         logger.warning("Sanitizer redacted %d cells for user %s: SQL policy gap", sanitized.redactions, scope.user_id)
         payload["redacted_cells"] = sanitized.redactions
