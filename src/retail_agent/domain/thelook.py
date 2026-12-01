@@ -8,6 +8,8 @@ Brand scoping semantics for a restricted user:
 """
 
 from retail_agent.domain.catalog import DataCatalog, ScopedView
+from retail_agent.domain.table_spec import table_spec
+from retail_agent.domain.thelook_tables import THELOOK_TABLE_MODELS
 
 _DATASET = "`bigquery-public-data.thelook_ecommerce`"
 _BRAND_ITEMS = (
@@ -18,10 +20,7 @@ _BRAND_ITEMS = (
 THELOOK_CATALOG = DataCatalog(
     project="bigquery-public-data",
     dataset="thelook_ecommerce",
-    tables=frozenset({"orders", "order_items", "products", "users"}),
-    pii_columns=frozenset(
-        {"first_name", "last_name", "email", "street_address", "postal_code", "latitude", "longitude", "user_geom"}
-    ),
+    table_specs=tuple(table_spec(model) for model in THELOOK_TABLE_MODELS),
     scoped_views=(
         ScopedView(
             table="products",
@@ -50,13 +49,9 @@ THELOOK_CATALOG = DataCatalog(
         ),
     ),
     notes=(
-        "Join keys: order_items.order_id = orders.order_id, order_items.product_id = products.id, "
-        "order_items.user_id = users.id, orders.user_id = users.id.",
-        "Money lives in order_items.sale_price (what the customer paid) and products.cost; orders has no amounts.",
-        "orders.status and order_items.status take the values Complete, Shipped, Processing, Cancelled, Returned.",
-        "Time columns (created_at, shipped_at, delivered_at, returned_at) are TIMESTAMP. TIMESTAMP functions reject "
-        "calendar units such as MONTH, QUARTER and YEAR, so convert with DATE(column) before any calendar "
-        "arithmetic, truncation or comparison, and use DATE_* functions on the result.",
+        "Time columns are TIMESTAMP. TIMESTAMP functions reject calendar units such as MONTH, QUARTER and YEAR, so "
+        "convert with DATE(column) before any calendar arithmetic, truncation or comparison, and use DATE_* "
+        "functions on the result.",
         "BigQuery string literals do not accept '' as an escape; quote a value that contains an apostrophe with "
         "double quotes.",
     ),

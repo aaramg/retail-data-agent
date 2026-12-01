@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from retail_agent.domain.table_spec import TableSpec
+
 BRANDS_PLACEHOLDER = "{brands}"
 
 
@@ -28,8 +30,7 @@ class DataCatalog(BaseModel):
 
     project: str
     dataset: str
-    tables: frozenset[str]
-    pii_columns: frozenset[str]
+    table_specs: tuple[TableSpec, ...]
     scoped_views: tuple[ScopedView, ...]
     notes: tuple[str, ...] = ()
 
@@ -39,6 +40,14 @@ class DataCatalog(BaseModel):
         if sorted(view_tables) != sorted(self.tables):
             raise ValueError("every table needs exactly one scoped view, or brand scoping could be bypassed")
         return self
+
+    @property
+    def tables(self) -> frozenset[str]:
+        return frozenset(spec.name for spec in self.table_specs)
+
+    @property
+    def pii_columns(self) -> frozenset[str]:
+        return frozenset(column.name for spec in self.table_specs for column in spec.columns if column.is_pii)
 
     def qualified_name(self, table: str) -> str:
         return f"{self.project}.{self.dataset}.{table}"

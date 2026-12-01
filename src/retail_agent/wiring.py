@@ -23,11 +23,9 @@ from retail_agent.domain.catalog import DataCatalog
 from retail_agent.domain.query_service import QueryLimits, QueryService
 from retail_agent.domain.result_sanitizer import ResultSanitizer
 from retail_agent.domain.sql_policy import SqlPolicy
-from retail_agent.domain.table_schema import SchemaReader
 from retail_agent.domain.thelook import THELOOK_CATALOG
 from retail_agent.domain.user_directory import UserDirectory
 from retail_agent.domain.warehouse import Warehouse
-from retail_agent.infra.bigquery_schema_reader import BigQuerySchemaReader
 from retail_agent.infra.bigquery_warehouse import BigQueryWarehouse
 from retail_agent.infra.toml_user_directory import TomlUserDirectory
 
@@ -65,10 +63,6 @@ class AppProvider(Provider):
         )
 
     @provide
-    def schema_reader(self, client: bigquery.Client) -> SchemaReader:
-        return BigQuerySchemaReader(client)
-
-    @provide
     def user_directory(self, settings: Settings) -> UserDirectory:
         return TomlUserDirectory(settings.users_file)
 
@@ -82,8 +76,8 @@ class AppProvider(Provider):
     analysis_tools = provide(AnalysisTools)
 
     @provide
-    def instruction(self, catalog: DataCatalog, reader: SchemaReader, settings: Settings) -> AnalystInstruction:
-        return AnalystInstruction(catalog, reader.read(catalog), max_rows=settings.max_result_rows)
+    def instruction(self, catalog: DataCatalog, settings: Settings) -> AnalystInstruction:
+        return AnalystInstruction(catalog, max_rows=settings.max_result_rows)
 
     @provide
     def model(self, settings: Settings) -> BaseLlm:

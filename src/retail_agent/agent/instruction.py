@@ -12,7 +12,7 @@ from google.adk.agents.readonly_context import ReadonlyContext
 
 from retail_agent.agent.session_state import SessionStateView, read_display_name, read_user_scope
 from retail_agent.domain.catalog import DataCatalog
-from retail_agent.domain.table_schema import TableSchema
+from retail_agent.domain.table_spec import ColumnSpec, TableSpec
 from retail_agent.domain.user_scope import UserScope
 
 _STATIC_TEMPLATE = """\
@@ -67,17 +67,11 @@ Remember: every number comes from run_query results, and personal data about ind
 class AnalystInstruction:
     """ADK instruction provider: a callable, so ADK does not treat `{...}` in the text as state placeholders."""
 
-    def __init__(
-        self,
-        catalog: DataCatalog,
-        schemas: tuple[TableSchema, ...],
-        max_rows: int,
-        today: Callable[[], date] = date.today,
-    ) -> None:
+    def __init__(self, catalog: DataCatalog, max_rows: int, today: Callable[[], date] = date.today) -> None:
         self._static_text = _STATIC_TEMPLATE.format(
             dataset=f"{catalog.project}.{catalog.dataset}",
             max_rows=max_rows,
-            schema=render_schemas(catalog, schemas),
+            schema=render_tables(catalog),
             notes="\n".join(f"- {note}" for note in catalog.notes),
         )
         self._today = today
@@ -93,13 +87,18 @@ class AnalystInstruction:
         )
 
 
-def render_schemas(catalog: DataCatalog, schemas: tuple[TableSchema, ...]) -> str:
-    return "\n".join(render_schema(catalog, schema.without_pii(catalog)) for schema in schemas)
+def render_tables(catalog: DataCatalog) -> str:
+    return "\n\n".join(render_table(catalog, spec) for spec in catalog.table_specs)
 
 
-def render_schema(catalog: DataCatalog, schema: TableSchema) -> str:
-    columns = ", ".join(f"{column.name} {column.data_type}" for column in schema.columns)
-    return f"- `{catalog.qualified_name(schema.name)}`: {columns}"
+def render_table(catalog: DataCatalog, spec: TableSpec) -> str:
+    header = f"### `{catalog.qualified_name(spec.name)}`\n{spec.description}"
+    return "\n".join([header, *(render_column(column) for column in spec.visible_columns())])
+
+
+def render_column(column: ColumnSpec) -> str:
+    values = f", one of {' | '.join(column.allowed_values)}" if column.allowed_values else ""
+    return f"- {column.name} {column.sql_type}{values}: {column.description}"
 
 
 def describe_access(scope: UserScope) -> str:

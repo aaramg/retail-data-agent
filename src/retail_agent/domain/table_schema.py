@@ -1,4 +1,4 @@
-"""Table structure as the agent sees it, with personal-data columns already removed."""
+"""Table structure as the warehouse reports it. Used to check that the table models still match the data."""
 
 from abc import ABC, abstractmethod
 
@@ -19,10 +19,6 @@ class TableSchema(BaseModel):
 
     name: str
     columns: tuple[ColumnSchema, ...]
-
-    def without_pii(self, catalog: DataCatalog) -> "TableSchema":
-        visible = tuple(column for column in self.columns if not catalog.is_pii_column(column.name))
-        return self.model_copy(update={"columns": visible})
 
 
 class SchemaReader(ABC):
