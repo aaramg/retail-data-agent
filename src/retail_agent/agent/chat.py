@@ -11,7 +11,7 @@ from google.genai import types
 
 from retail_agent.agent.analyst import APP_NAME
 from retail_agent.agent.session_state import initial_session_state
-from retail_agent.agent.turn import PendingConfirmation, TurnResult, confirmation_message, run_turn, user_message
+from retail_agent.agent.turn import ConfirmationDecision, TurnResult, confirmation_message, run_turn, user_message
 from retail_agent.domain.turn_metrics import MetricsStore, TurnRecord
 from retail_agent.domain.user_directory import UserDirectory, UserProfile
 
@@ -36,10 +36,10 @@ class ChatSession:
     async def ask(self, text: str) -> TurnResult:
         return await self._run(user_message(text), question=text)
 
-    async def decide(self, pending: PendingConfirmation, approved: bool) -> TurnResult:
-        """Resumes a paused run with the person's decision on a confirmation request."""
-        decision = "approved" if approved else "declined"
-        return await self._run(confirmation_message(pending, approved), question=f"(confirmation {decision})")
+    async def decide(self, decisions: tuple[ConfirmationDecision, ...]) -> TurnResult:
+        """Resumes a paused run with the person's decision on each of its confirmation requests."""
+        outcome = ", ".join("approved" if decision.approved else "declined" for decision in decisions)
+        return await self._run(confirmation_message(decisions), question=f"(confirmation {outcome})")
 
     async def _run(self, message: types.Content, question: str) -> TurnResult:
         user_id = self.profile.scope.user_id

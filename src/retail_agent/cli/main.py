@@ -19,7 +19,7 @@ from rich.console import Console
 
 from retail_agent.agent.chat import AnalystChat, ChatSession
 from retail_agent.agent.inspection import TurnInspector
-from retail_agent.agent.turn import TurnResult
+from retail_agent.agent.turn import ConfirmationDecision, TurnResult
 from retail_agent.cli.rendering import (
     render_confirmation_request,
     render_error,
@@ -136,24 +136,23 @@ async def answer(session: ChatSession, text: str, prompt: PromptSession[str], co
         with console.status("Analyzing…"):
             result = await session.ask(text)
         render_turn(console, result)
-        while result.pending_confirmation is not None:
-            result = await settle_confirmation(session, result, prompt, console)
+        while result.pending_confirmations:
+            result = await settle_confirmations(session, result, prompt, console)
     except Exception:
         logger.exception("Turn failed")
         render_error(console, "Something went wrong with that question. Details are in .data/agent.log.")
 
 
-async def settle_confirmation(
+async def settle_confirmations(
     session: ChatSession, result: TurnResult, prompt: PromptSession[str], console: Console
 ) -> TurnResult:
-    """Human-in-the-loop: show exactly what will happen, and continue only on an explicit yes."""
-    pending = result.pending_confirmation
-    if pending is None:
-        return result
-    render_confirmation_request(console, pending)
-    approved = await read_approval(prompt)
+    """Human-in-the-loop: show exactly what will happen, and continue only on an explicit yes, asked per request."""
+    decisions: list[ConfirmationDecision] = []
+    for pending in result.pending_confirmations:
+        render_confirmation_request(console, pending)
+        decisions.append(ConfirmationDecision(pending=pending, approved=await read_approval(prompt)))
     with console.status("Continuing…"):
-        resumed = await session.decide(pending, approved=approved)
+        resumed = await session.decide(tuple(decisions))
     render_turn(console, resumed)
     return resumed
 

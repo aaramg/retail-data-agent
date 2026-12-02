@@ -22,7 +22,7 @@ from retail_agent.agent.chat import AnalystChat, ChatSession
 from retail_agent.agent.instruction import AnalystInstruction
 from retail_agent.agent.report_tools import DECLINED, ReportTools
 from retail_agent.agent.tool_retry_plugin import ToolResultRetryPlugin
-from retail_agent.agent.turn import StopReason
+from retail_agent.agent.turn import ConfirmationDecision, StopReason, TurnResult
 from retail_agent.domain.query_result import QueryResult
 from retail_agent.domain.query_service import QueryLimits, QueryService
 from retail_agent.domain.report_library import ReportLibrary
@@ -105,6 +105,14 @@ def open_chat(
     return asyncio.run(chat.open("ann"))
 
 
+def decisions(paused: TurnResult, *approvals: bool) -> tuple[ConfirmationDecision, ...]:
+    assert len(paused.pending_confirmations) == len(approvals)
+    return tuple(
+        ConfirmationDecision(pending=pending, approved=approved)
+        for pending, approved in zip(paused.pending_confirmations, approvals, strict=True)
+    )
+
+
 def library_with_reports() -> ReportLibrary:
     library = ReportLibrary(InMemoryReportStore(), clock=lambda: datetime(2026, 12, 1, tzinfo=UTC))
     for title in ("Outerwear Q3", "Outerwear Q4", "Swim season"):
@@ -119,10 +127,10 @@ def test_delete_reports_pauses_with_exact_list_before_deleting() -> None:
     result = asyncio.run(chat.ask("Delete my outerwear reports"))
 
     assert result.stop_reason is StopReason.AWAITING_CONFIRMATION
-    assert result.pending_confirmation is not None
-    assert "Outerwear Q3" in result.pending_confirmation.hint
-    assert "Outerwear Q4" in result.pending_confirmation.hint
-    assert "Swim season" not in result.pending_confirmation.hint
+    [pending] = result.pending_confirmations
+    assert "Outerwear Q3" in pending.hint
+    assert "Outerwear Q4" in pending.hint
+    assert "Swim season" not in pending.hint
     assert len(library.list("ann")) == 3
 
 
@@ -130,9 +138,8 @@ def test_delete_reports_yes_deletes_exactly_the_listed_reports() -> None:
     library = library_with_reports()
     chat = open_chat(library)
     paused = asyncio.run(chat.ask("Delete my outerwear reports"))
-    assert paused.pending_confirmation is not None
 
-    resumed = asyncio.run(chat.decide(paused.pending_confirmation, approved=True))
+    resumed = asyncio.run(chat.decide(decisions(paused, True)))
 
     assert [report.title for report in library.list("ann")] == ["Swim season"]
     assert resumed.answer == "Tool said: deleted"
@@ -142,9 +149,8 @@ def test_delete_reports_anything_but_yes_deletes_nothing() -> None:
     library = library_with_reports()
     chat = open_chat(library)
     paused = asyncio.run(chat.ask("Delete my outerwear reports"))
-    assert paused.pending_confirmation is not None
 
-    resumed = asyncio.run(chat.decide(paused.pending_confirmation, approved=False))
+    resumed = asyncio.run(chat.decide(decisions(paused, False)))
 
     assert len(library.list("ann")) == 3
     assert resumed.answer == "Tool said: declined_by_user"
@@ -163,9 +169,8 @@ def test_delete_reports_pause_and_resume_recorded_as_separate_turns() -> None:
     metrics = InMemoryMetricsStore()
     chat = open_chat(library_with_reports(), metrics)
     paused = asyncio.run(chat.ask("Delete my outerwear reports"))
-    assert paused.pending_confirmation is not None
 
-    asyncio.run(chat.decide(paused.pending_confirmation, approved=True))
+    asyncio.run(chat.decide(decisions(paused, True)))
 
     assert [turn.stop_reason for turn in metrics.turns] == ["awaiting_confirmation", "answered"]
     assert metrics.turns[1].question == "(confirmation approved)"
@@ -180,3 +185,34 @@ def test_rejected_query_counted_even_after_retry_plugin_rewrites_the_result() ->
     asyncio.run(chat.ask("Remove all orders"))
 
     assert metrics.turns[0].rejected_queries == 1
+
+
+class TwoDeletesModel(ScriptedModel):
+    """Asks for two deletions in one response, as a model may for "delete my outerwear and my swim reports"."""
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        if last_tool_result(llm_request) is not None:
+            yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text="Done.")]))
+            return
+        calls = [
+            types.FunctionCall(name="delete_reports", args={"mentioning": subject, "conversation": "any"})
+            for subject in ("Outerwear", "Swim")
+        ]
+        parts = [types.Part(function_call=call) for call in calls]
+        yield LlmResponse(content=types.Content(role="model", parts=parts))
+
+
+def test_delete_reports_two_requests_in_one_response_each_confirmed_separately() -> None:
+    library = library_with_reports()
+    chat = open_chat(library, model=TwoDeletesModel(model="scripted-2"))
+    paused = asyncio.run(chat.ask("Delete my outerwear and my swim reports"))
+    assert [("Outerwear" in pending.hint, "Swim" in pending.hint) for pending in paused.pending_confirmations] == [
+        (True, False),
+        (False, True),
+    ]
+
+    asyncio.run(chat.decide(decisions(paused, True, False)))
+
+    assert [report.title for report in library.list("ann")] == ["Swim season"]

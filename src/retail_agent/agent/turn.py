@@ -49,6 +49,13 @@ class PendingConfirmation(BaseModel):
     payload: Any
 
 
+class ConfirmationDecision(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    pending: PendingConfirmation
+    approved: bool
+
+
 class TurnResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -64,7 +71,7 @@ class TurnResult(BaseModel):
     models: tuple[str, ...]
     seconds: float
     invocation_id: str
-    pending_confirmation: PendingConfirmation | None = None
+    pending_confirmations: tuple[PendingConfirmation, ...] = ()
 
 
 class _TurnTally:
@@ -75,7 +82,7 @@ class _TurnTally:
         self.input_tokens = 0
         self.cached_tokens = 0
         self.models: list[str] = []
-        self.pending: PendingConfirmation | None = None
+        self.pending: list[PendingConfirmation] = []
         self.invocation_id = ""
         self.query_statuses: list[str] = []
         self.redacted_cells = 0
@@ -96,9 +103,10 @@ class _TurnTally:
             self.queries += call.name == QUERY_TOOL_NAME
             if call.name == CONFIRMATION_CALL_NAME and call.id:
                 confirmation = (call.args or {}).get("toolConfirmation") or {}
-                self.pending = PendingConfirmation(
+                pending = PendingConfirmation(
                     call_id=call.id, hint=str(confirmation.get("hint", "")), payload=confirmation.get("payload")
                 )
+                self.pending.append(pending)
         if event.is_final_response() and event.content and event.content.parts:
             self.answer_parts.extend(part.text for part in event.content.parts if part.text)
 
@@ -118,10 +126,17 @@ def user_message(text: str) -> types.Content:
     return types.Content(role="user", parts=[types.Part(text=text)])
 
 
-def confirmation_message(pending: PendingConfirmation, approved: bool) -> types.Content:
-    response = {"confirmed": approved, "payload": pending.payload}
-    function_response = types.FunctionResponse(id=pending.call_id, name=CONFIRMATION_CALL_NAME, response=response)
-    return types.Content(role="user", parts=[types.Part(function_response=function_response)])
+def confirmation_message(decisions: tuple[ConfirmationDecision, ...]) -> types.Content:
+    """One reply that answers every confirmation the paused run asked for, so all of them resume together."""
+    return types.Content(role="user", parts=[confirmation_part(decision) for decision in decisions])
+
+
+def confirmation_part(decision: ConfirmationDecision) -> types.Part:
+    response = {"confirmed": decision.approved, "payload": decision.pending.payload}
+    function_response = types.FunctionResponse(
+        id=decision.pending.call_id, name=CONFIRMATION_CALL_NAME, response=response
+    )
+    return types.Part(function_response=function_response)
 
 
 async def run_turn(
@@ -139,7 +154,7 @@ async def run_turn(
             tally.record(event)
         answer = "".join(tally.answer_parts).strip()
         stop_reason = StopReason.AWAITING_CONFIRMATION if tally.pending else StopReason.ANSWERED
-        if not answer and tally.pending is None:
+        if not answer and not tally.pending:
             answer = "I could not produce an answer to that question."
     except LlmCallsLimitExceededError:
         logger.warning("Turn stopped after %d LLM calls (limit %d)", tally.llm_calls, max_llm_calls)
@@ -169,5 +184,5 @@ async def run_turn(
         models=tuple(tally.models),
         seconds=round(time.perf_counter() - started, 1),
         invocation_id=tally.invocation_id,
-        pending_confirmation=tally.pending,
+        pending_confirmations=tuple(tally.pending),
     )

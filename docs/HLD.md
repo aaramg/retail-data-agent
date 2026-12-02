@@ -281,6 +281,8 @@ sequenceDiagram
 - **Ownership is checked twice**: when searching and in the `DELETE … WHERE owner_id = ?`.
 - **A refusal is not an error.** ADK's default rejection is error-shaped, which invites the model to retry; ours says it
   is the user's decision. Measured: after "no" the model answered in one step and did not try again.
+- **Several requests, several confirmations.** If the model asks for two deletions in one step, each list is shown
+  and confirmed on its own, and the run resumes with both answers.
 - Both brief examples are covered: "mentioning Client X" (`mentioning`) and "made in this conversation"
   (`conversation="current"`).
 
