@@ -35,11 +35,13 @@ ENUM_COLUMNS = [
 
 
 @pytest.mark.parametrize(("table", "column", "allowed"), ENUM_COLUMNS, ids=[f"{t}.{c}" for t, c, _ in ENUM_COLUMNS])
-def test_table_model_allowed_values_match_bigquery(
+def test_table_model_allowed_values_cover_bigquery(
     bigquery_client: bigquery.Client, table: str, column: str, allowed: tuple[str, ...]
 ) -> None:
+    """Every live value must be listed, or the model would not know it exists. A listed value may be missing on a
+    given day: the dataset is regenerated daily, and rare values (single rows such as "España") come and go."""
     sql = f"SELECT DISTINCT {column} AS value FROM `{THELOOK_CATALOG.qualified_name(table)}` WHERE {column} IS NOT NULL"
 
     live = {row.value for row in bigquery_client.query(sql).result()}
 
-    assert live == set(allowed)
+    assert live <= set(allowed)
