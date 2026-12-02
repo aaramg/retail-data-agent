@@ -1,4 +1,8 @@
-"""How the chat looks in the terminal. Presentation only."""
+"""How the chat looks in the terminal. Presentation only.
+
+Text that comes from the user, the model or an error is escaped before it is printed: square brackets in it are
+content, not Rich markup.
+"""
 
 from rich.console import Console
 from rich.markdown import Markdown
@@ -13,7 +17,7 @@ from retail_agent.domain.turn_metrics import MetricsSummary, TurnRecord
 
 
 def render_welcome(console: Console, display_name: str) -> None:
-    console.print(f"[bold]Retail data agent[/bold] · signed in as [cyan]{display_name}[/cyan]")
+    console.print(f"[bold]Retail data agent[/bold] · signed in as [cyan]{escape(display_name)}[/cyan]")
     console.print("[dim]Ask about sales, products or customers. Type 'exit' to leave.[/dim]\n")
 
 
@@ -25,7 +29,7 @@ def render_turn(console: Console, result: TurnResult) -> None:
 
 
 def render_confirmation_request(console: Console, pending: PendingConfirmation) -> None:
-    console.print(Panel(pending.hint, title="Confirmation required", border_style="yellow"))
+    console.print(Panel(escape(pending.hint), title="Confirmation required", border_style="yellow"))
 
 
 def describe_cost(result: TurnResult) -> str:
@@ -35,7 +39,7 @@ def describe_cost(result: TurnResult) -> str:
 
 
 def render_error(console: Console, message: str) -> None:
-    console.print(f"[red]{message}[/red]")
+    console.print(f"[red]{escape(message)}[/red]")
 
 
 def render_stats(console: Console, summary: MetricsSummary, recent: tuple[TurnRecord, ...]) -> None:
@@ -50,7 +54,7 @@ def render_stats(console: Console, summary: MetricsSummary, recent: tuple[TurnRe
         turns.add_row(
             f"{turn.recorded_at:%m-%d %H:%M}",
             turn.user_id,
-            turn.question[:40],
+            escape(turn.question[:40]),
             turn.stop_reason,
             str(turn.steps),
             str(turn.queries),
@@ -79,7 +83,7 @@ def render_inspection(console: Console, inspection: TurnInspection) -> None:
     record = inspection.record
     console.print(
         Panel(
-            f"{record.question}\n[dim]{record.user_id} · {record.stop_reason} · {record.steps} steps · "
+            f"{escape(record.question)}\n[dim]{record.user_id} · {record.stop_reason} · {record.steps} steps · "
             f"{record.queries} queries · {record.seconds:.1f} s · {', '.join(record.models)}[/dim]",
             title=f"Turn {record.invocation_id}",
         )

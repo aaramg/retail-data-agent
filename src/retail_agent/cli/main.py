@@ -57,6 +57,8 @@ def main() -> None:
             show_stats(container, arguments.last, console)
         else:
             asyncio.run(show_trace(container, arguments.invocation_id, console))
+    except KeyboardInterrupt:
+        console.print()
     finally:
         container.close()
 
@@ -149,8 +151,17 @@ async def settle_confirmation(
     if pending is None:
         return result
     render_confirmation_request(console, pending)
-    decision = (await prompt.prompt_async("Type 'yes' to confirm, anything else cancels > ")).strip().lower()
+    approved = await read_approval(prompt)
     with console.status("Continuing…"):
-        resumed = await session.decide(pending, approved=decision in APPROVAL_WORDS)
+        resumed = await session.decide(pending, approved=approved)
     render_turn(console, resumed)
     return resumed
+
+
+async def read_approval(prompt: PromptSession[str]) -> bool:
+    """Only an explicit yes approves; any other answer, Ctrl-C or Ctrl-D cancels."""
+    try:
+        decision = await prompt.prompt_async("Type 'yes' to confirm, anything else cancels > ")
+    except (EOFError, KeyboardInterrupt):
+        return False
+    return decision.strip().lower() in APPROVAL_WORDS
