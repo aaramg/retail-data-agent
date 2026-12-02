@@ -242,3 +242,38 @@ reviewers to run. What a dedicated backend adds is a graphical cross-run trace U
 **Production.** Spans go to Cloud Trace and events to BigQuery Agent Analytics, with alerts in Cloud Monitoring
 (HLD section 8, item 12). Because tracing is OpenTelemetry, any backend (Cloud Trace, Langfuse, Phoenix) is
 attached through `OTEL_EXPORTER_OTLP_*` configuration, without code changes.
+
+---
+
+## D8. Step and retry budgets: 8 model calls per question with a soft last step, 2 consecutive retries
+
+*Date: 2026-12-01. Status: accepted.*
+
+**Context.** The client expects roughly 2–5 model calls per question (A7), and the free tier allows 15 requests per
+minute. A budget too low cuts off legitimate multi-step analyses; too high lets a confused model loop. ADK's
+`RunConfig.max_llm_calls` is a hard stop: it raises and discards everything the turn gathered.
+
+**Options considered.**
+
+| Option | Effect |
+|---|---|
+| Low hard cap (3–4) | Fits "2–5 calls" on paper, but fails comparisons and trend questions that need a correction step |
+| Hard cap only | Simple; a turn that reaches it loses its partial work and the user gets nothing |
+| Budget by question type | Needs a classifier call first, which spends the budget it is meant to save |
+| **Hard cap with a soft last step** | The last allowed call cannot call tools, so the model answers with what it has; the hard cap stays as the backstop |
+
+**Measured** (12 evaluation questions, medium thinking): 1–2 calls for overview and refused questions, 2–5 for most
+analytic ones, 7 for the hardest quarter comparison. Several queries in one step run in parallel and count as one
+call, so the budget counts reasoning steps, not queries.
+
+**Decision.** 8 model calls per question (`AGENT_MAX_LLM_CALLS_PER_TURN`). On the 8th call `SoftBudgetPlugin` sets
+function calling to `NONE`, keeping the tool declarations so the cached prefix is unchanged (D5), and adds a note
+that this is the last step. Refused or invalid SQL may be corrected twice in a row per turn
+(`AGENT_MAX_TOOL_RETRIES`, `ToolResultRetryPlugin`); a third consecutive failure tells the model to stop and explain.
+
+**Why.** The budget sits above the measured distribution, so it never cuts a normal question, and the soft step turns
+the rare long analysis into a partial answer instead of an error. Two retries cover the failures seen in practice
+(one quoting or date-function fix); more retries rarely help and cost requests.
+
+**Trade-offs.** A worst-case question uses 8 of the 15 requests per minute on the free tier. The counters live in the
+process; with several instances in production they stay per turn, so no shared store is needed for them.

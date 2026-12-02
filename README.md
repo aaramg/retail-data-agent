@@ -21,7 +21,7 @@ deployment) is in **[docs/HLD.md](docs/HLD.md)**.
 | Document | What it covers |
 |---|---|
 | [docs/HLD.md](docs/HLD.md) | High-level design and technical explanation: architecture diagrams, data flow, every requirement, error handling, observability, production approach |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log: framework, models, cost guard, DI, caching, reasoning depth, observability, with options and trade-offs |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log: framework, models, cost guard, DI, caching, reasoning depth, observability, step budget, with options and trade-offs |
 | [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Every assumption, confirmed with the client or observed in the data |
 | [docs/ASSIGNMENT.md](docs/ASSIGNMENT.md) | The original brief |
 
