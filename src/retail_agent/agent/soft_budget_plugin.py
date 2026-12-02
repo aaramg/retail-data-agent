@@ -28,7 +28,9 @@ class SoftBudgetPlugin(BasePlugin):
     async def before_model_callback(
         self, *, callback_context: CallbackContext, llm_request: LlmRequest
     ) -> LlmResponse | None:
-        if self.register_call(callback_context.invocation_id) >= self._max_llm_calls:
+        invocation_id = callback_context.invocation_id
+        self.register_call(invocation_id)
+        if self.calls_made(invocation_id) >= self._max_llm_calls:
             force_final_answer(llm_request)
         return None
 
@@ -38,10 +40,11 @@ class SoftBudgetPlugin(BasePlugin):
     async def on_run_error_callback(self, *, invocation_context: InvocationContext, **_error: Exception) -> None:
         self._calls_by_invocation.pop(invocation_context.invocation_id, None)
 
-    def register_call(self, invocation_id: str) -> int:
-        """Counts a model call for the invocation and returns its 1-based number."""
-        self._calls_by_invocation[invocation_id] = self._calls_by_invocation.get(invocation_id, 0) + 1
-        return self._calls_by_invocation[invocation_id]
+    def register_call(self, invocation_id: str) -> None:
+        self._calls_by_invocation[invocation_id] = self.calls_made(invocation_id) + 1
+
+    def calls_made(self, invocation_id: str) -> int:
+        return self._calls_by_invocation.get(invocation_id, 0)
 
 
 def force_final_answer(llm_request: LlmRequest) -> None:

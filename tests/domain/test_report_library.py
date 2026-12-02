@@ -20,7 +20,9 @@ def library() -> ReportLibrary:
 
 
 def save(library: ReportLibrary, owner: str, title: str, conversation: str = "c1", content: str = "Body") -> Report:
-    return library.save(owner, conversation, title, "question", ("SELECT 1",), content)
+    report = library.draft(owner, conversation, title, "question", ("SELECT 1",), content)
+    library.save(report)
+    return report
 
 
 def test_report_library_save_scrubs_emails_from_content(library: ReportLibrary) -> None:

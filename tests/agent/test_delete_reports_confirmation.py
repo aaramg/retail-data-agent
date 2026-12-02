@@ -108,7 +108,7 @@ def open_chat(
 def library_with_reports() -> ReportLibrary:
     library = ReportLibrary(InMemoryReportStore(), clock=lambda: datetime(2026, 12, 1, tzinfo=UTC))
     for title in ("Outerwear Q3", "Outerwear Q4", "Swim season"):
-        library.save("ann", "earlier", title, "q", (), "body")
+        library.save(library.draft("ann", "earlier", title, "q", (), "body"))
     return library
 
 

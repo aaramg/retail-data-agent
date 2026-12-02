@@ -38,9 +38,8 @@ class ReportTools:
         """
         owner_id = read_user_scope(tool_context.state).user_id
         question, sql = read_recent_analysis(tool_context.state)
-        report = await asyncio.to_thread(
-            self._library.save, owner_id, tool_context.session.id, title, question, sql, content
-        )
+        report = self._library.draft(owner_id, tool_context.session.id, title, question, sql, content)
+        await asyncio.to_thread(self._library.save, report)
         logger.info("Report %s saved for user %s", report.report_id, owner_id)
         return {"status": "saved", "report_id": report.report_id, "title": report.title}
 

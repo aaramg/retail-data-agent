@@ -52,10 +52,11 @@ class ReportLibrary:
         self._clock = clock
         self._new_id = new_id
 
-    def save(
+    def draft(
         self, owner_id: str, conversation_id: str, title: str, question: str, sql: tuple[str, ...], content: str
     ) -> Report:
-        report = Report(
+        """A new report with its id and time, personal data scrubbed from the content. Nothing is stored yet."""
+        return Report(
             report_id=self._new_id(),
             owner_id=owner_id,
             conversation_id=conversation_id,
@@ -65,8 +66,9 @@ class ReportLibrary:
             content=str(scrub_emails(content)),
             created_at=self._clock(),
         )
+
+    def save(self, report: Report) -> None:
         self._store.save(report)
-        return report
 
     def list(self, owner_id: str) -> tuple[Report, ...]:
         return self._store.for_owner(owner_id)

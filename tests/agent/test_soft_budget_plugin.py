@@ -16,9 +16,10 @@ def request_with_tools() -> LlmRequest:
 def test_soft_budget_plugin_counts_calls_per_invocation() -> None:
     plugin = SoftBudgetPlugin(max_llm_calls=3)
 
-    numbers = [plugin.register_call("turn-a"), plugin.register_call("turn-a"), plugin.register_call("turn-b")]
+    for invocation_id in ("turn-a", "turn-a", "turn-b"):
+        plugin.register_call(invocation_id)
 
-    assert numbers == [1, 2, 1]
+    assert (plugin.calls_made("turn-a"), plugin.calls_made("turn-b"), plugin.calls_made("turn-c")) == (2, 1, 0)
 
 
 def test_force_final_answer_disables_function_calling() -> None:
