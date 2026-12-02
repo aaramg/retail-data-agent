@@ -102,6 +102,30 @@ def test_sql_policy_pii_column_in_where_clause_rejected(policy: SqlPolicy) -> No
 @pytest.mark.parametrize(
     "sql",
     [
+        f"SELECT o.order_id FROM {DATASET}.users AS u JOIN (SELECT 'a@example.com' AS email) AS t USING (email) "
+        f"JOIN {DATASET}.orders AS o ON o.user_id = u.id",
+        f"SELECT COUNT(*) FROM {DATASET}.users AS u JOIN {DATASET}.users AS v USING (last_name)",
+    ],
+)
+def test_sql_policy_pii_column_as_join_key_rejected(policy: SqlPolicy, sql: str) -> None:
+    assert rejection_reason(policy, sql) is RejectionReason.PII_COLUMN
+
+
+@pytest.mark.parametrize("scope", [CEO, LEVIS_MANAGER])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "WITH users AS (SELECT id FROM users) SELECT COUNT(*) FROM users",
+        f"WITH Products AS (SELECT * FROM {DATASET}.products) SELECT brand FROM products",
+    ],
+)
+def test_sql_policy_cte_named_like_catalog_table_rejected(policy: SqlPolicy, sql: str, scope: UserScope) -> None:
+    assert rejection_reason(policy, sql, scope) is RejectionReason.TABLE_NOT_ALLOWED
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
         f"SELECT * FROM {DATASET}.users",
         f"SELECT u.* FROM {DATASET}.users AS u",
         f"WITH all_users AS (SELECT * FROM {DATASET}.users) SELECT COUNT(*) FROM all_users",

@@ -47,6 +47,7 @@ class SqlPolicy:
 
     def approve(self, sql: str, scope: UserScope) -> ApprovedQuery:
         query = parse_single_read_query(sql)
+        self._ensure_no_cte_shadows_a_table(query)
         tables = catalog_table_references(query)
         self._ensure_tables_are_in_catalog(tables)
         self._ensure_no_pii_columns(query)
@@ -69,13 +70,24 @@ class SqlPolicy:
         dataset_matches = table.db.lower() in ("", self._catalog.dataset.lower())
         return project_matches and dataset_matches and table.name.lower() in self._catalog.tables
 
+    def _ensure_no_cte_shadows_a_table(self, query: exp.Query) -> None:
+        """A CTE named like a table would make that table's references ambiguous and hide them from scoping."""
+        for cte in query.find_all(exp.CTE):
+            if cte.alias.lower() in self._catalog.tables:
+                raise QueryRejectedError(
+                    RejectionReason.TABLE_NOT_ALLOWED,
+                    f"The CTE name `{cte.alias}` is a table name. Give the CTE a different name.",
+                )
+
     def _ensure_no_pii_columns(self, query: exp.Query) -> None:
-        for column in query.find_all(exp.Column):
-            if self._catalog.is_pii_column(column.name):
+        """Fail closed: a personal-data name is refused wherever it appears (column, join key, alias), not only where
+        the parser builds a column node, so constructs such as `JOIN ... USING (email)` cannot slip past."""
+        for identifier in query.find_all(exp.Identifier):
+            if self._catalog.is_pii_column(identifier.name):
                 raise QueryRejectedError(
                     RejectionReason.PII_COLUMN,
-                    f"Column `{column.name}` holds personal data and cannot be queried. "
-                    "Refer to customers by user_id and use aggregates for demographics.",
+                    f"`{identifier.name}` is personal data and cannot appear in a query, not even as a join key or "
+                    "alias. Refer to customers by user_id and use aggregates for demographics.",
                 )
 
     def _apply_scope(self, tables: list[exp.Table], scope: UserScope) -> None:
