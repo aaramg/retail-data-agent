@@ -83,7 +83,7 @@ class OneUser(UserDirectory):
 
 
 def open_chat(
-    library: ReportLibrary, metrics: InMemoryMetricsStore | None = None, model: ScriptedModel | None = None
+    library: ReportLibrary, metrics: InMemoryMetricsStore | None = None, model: BaseLlm | None = None
 ) -> ChatSession:
     query_service = QueryService(
         SqlPolicy(THELOOK_CATALOG),

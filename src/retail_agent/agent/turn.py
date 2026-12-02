@@ -1,8 +1,9 @@
 """Runs one user turn through the ADK runner and reports what it cost.
 
-Failures that end a turn (call budget spent, every model unavailable) become a plain answer for the user plus a
-`stop_reason`, so the chat never crashes on them. A turn can also pause for a human decision (a tool asked for
-confirmation); the result then carries the pending confirmation, and the next turn resumes with the answer.
+Failures that end a turn (call budget spent, every model unavailable, anything unexpected) become a plain answer for
+the user plus a `stop_reason`, so the chat never crashes on them and every failed turn is in the metrics. A turn can
+also pause for a human decision (a tool asked for confirmation); the result then carries the pending confirmation,
+and the next turn resumes with the answer.
 """
 
 import logging
@@ -35,6 +36,7 @@ class StopReason(StrEnum):
     AWAITING_CONFIRMATION = "awaiting_confirmation"
     CALL_BUDGET_EXHAUSTED = "call_budget_exhausted"
     MODEL_UNAVAILABLE = "model_unavailable"
+    FAILED = "failed"
 
 
 class PendingConfirmation(BaseModel):
@@ -150,6 +152,10 @@ async def run_turn(
         logger.warning("Language model unavailable (%s): %s", error.code, error.message)
         answer = "The language model is unavailable right now (rate limit or outage). Please try again in a minute."
         stop_reason = StopReason.MODEL_UNAVAILABLE
+    except Exception:
+        logger.exception("Turn failed unexpectedly")
+        answer = "Something went wrong with that question. Details are in .data/agent.log."
+        stop_reason = StopReason.FAILED
     return TurnResult(
         answer=answer,
         stop_reason=stop_reason,

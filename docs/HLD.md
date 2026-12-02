@@ -323,7 +323,7 @@ the application has a bug; Model Armor for prompt injection; the Sensitive Data 
 | BigQuery outage, quota, timeout | `WarehouseUnavailableError` | `status: unavailable`; the model tells the user and stops | — |
 | Too many steps | Step count | Last step: tools switched off (`mode=NONE`), answer with what was gathered; then a hard cap | 8 steps |
 | User declines a confirmation | Tool confirmation | `declined_by_user`, explicitly not an error | — |
-| Anything unexpected in a turn | Exception at the CLI boundary | Logged with stack trace to `.data/agent.log`; the user sees a short message; the chat continues | — |
+| Anything unexpected in a turn | Exception where the turn runs | Logged with stack trace to `.data/agent.log` and recorded as a `failed` turn; the user sees a short message; the chat continues | — |
 
 Correctable failures go back to the model as data, not exceptions, because the model can only fix what it can read.
 Failures it cannot fix (outages) are reported to the user and logged.
@@ -379,7 +379,7 @@ counterpart; the code points here where a shortcut lives.
 
 | Signal | Question it answers | Production alert |
 |---|---|---|
-| Stop reason (answered, awaiting confirmation, budget exhausted, model unavailable) | Is the agent finishing its work? | Budget or unavailable above 2% of turns |
+| Stop reason (answered, awaiting confirmation, budget exhausted, model unavailable, failed) | Is the agent finishing its work? | Budget, unavailable or failed above 2% of turns |
 | Queries refused by the policy / by BigQuery | How much self-correction is the model doing? Which SQL patterns fail? | Rising trend after a deploy |
 | Sanitizer redactions | Did personal data reach the sanitizer, meaning the SQL policy has a gap? | **Any** non-zero value |
 | Fallback model used | Is the primary model rate-limited or down? | Above 10% over 15 minutes |
