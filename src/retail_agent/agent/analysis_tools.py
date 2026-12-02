@@ -49,7 +49,8 @@ class AnalysisTools:
         scope = read_user_scope(tool_context.state)
         payload = await asyncio.to_thread(execute_query, self._query_service, sql, scope)
         if payload["status"] == "ok":
-            record_query(tool_context.state, tool_context.invocation_id, user_text(tool_context), sql)
+            call_id = tool_context.function_call_id or sql
+            record_query(tool_context.state, tool_context.invocation_id, call_id, user_text(tool_context), sql)
         return payload
 
 
