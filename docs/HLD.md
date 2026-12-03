@@ -391,8 +391,11 @@ counterpart; the code points here where a shortcut lives.
 
 **Traces.** ADK creates an OpenTelemetry span for every agent run, model call and tool call. Locally they go to
 `.data/traces.db`; the standard `OTEL_EXPORTER_OTLP_*` variables send them to Cloud Trace, Langfuse or any collector
-without code changes. Message content is kept out of spans, because traces may leave the process; the conversation is
-in the session store.
+without code changes. Message content is kept out of spans by default, because traces may leave the process; the
+conversation is in the session store. For local debugging, `AGENT_TRACE_CONTENT` puts the system prompt, model input
+and output, SQL and results into the spans (`retail-agent trace --content`), and `AGENT_SHOW_THOUGHTS` returns a
+summary of the model's reasoning. The second is a separate switch because ADK resends the summaries with the
+conversation history, so the model reads them on later steps.
 
 **Deep dive.** `retail-agent trace <invocation id>` joins a turn's messages from the session store (user message, each
 tool call with its SQL, each tool result or error, the answer) with its span tree and timings. The `adk web` UI shows

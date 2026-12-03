@@ -111,10 +111,14 @@ Questions worth trying:
 retail-agent stats                 # stop reasons, refused SQL, redactions, fallback use, p50/p95 latency, cache hits
 retail-agent trace                 # the latest turn: messages (with the SQL) and the span tree with timings
 retail-agent trace <invocation id> # any turn listed by `stats`
+retail-agent trace --content       # also the system prompt, model output, SQL and results of every step
 ```
 
-Local data lives in `.data/` (sessions, saved reports, metrics, traces, `agent.log`). Message content is kept out of
-trace spans; the conversation itself is in the session store.
+Local data lives in `.data/` (sessions, saved reports, metrics, traces, `agent.log`). By default message content is
+kept out of trace spans; the conversation itself is in the session store. For debugging, two settings in `.env` show
+more: `AGENT_TRACE_CONTENT=true` writes prompts, model output and query results into the local spans (for
+`trace --content`), and `AGENT_SHOW_THOUGHTS=true` asks the model for a summary of its reasoning, shown in the trace
+and in the ADK web UI.
 
 The ADK development UI can inspect the same sessions, event by event:
 
