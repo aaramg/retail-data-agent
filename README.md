@@ -8,10 +8,10 @@ What the prototype does, per the brief's required capabilities:
 
 | Requirement | How it works in this prototype |
 |---|---|
-| **Safety & PII masking** | Generated SQL is parsed and checked in code: read-only, four allowed tables, no personal-data columns, and every table rewritten to the user's brands. Results are sanitized again before the model sees them, so personal data never reaches the LLM. |
+| **Safety & PII masking** | Generated SQL is parsed and checked in code: read-only, four allowed tables, no personal data named anywhere (columns, filters, join keys), and every table rewritten to the user's brands. Results are sanitized again before the model sees them, so personal data never reaches the LLM. |
 | **High-stakes oversight** | Saved reports are private to their author. Deleting them pauses the agent, shows the exact list, and deletes only after an explicit "yes" (human in the loop). |
-| **Resilience** | Model retries and a fallback model; refused or failed SQL goes back to the model for bounded self-correction; empty results are flagged; a step budget makes the last step answer with what it has. The chat never crashes. |
-| **Observability** | Per-turn metrics (`retail-agent stats`), OpenTelemetry traces, and a deep-dive view of any turn's messages and spans (`retail-agent trace`). The ADK web UI can inspect the same sessions. |
+| **Resilience** | Model retries and a fallback model; refused or failed SQL goes back to the model for bounded self-correction; empty results are flagged; a step budget makes the last step answer with what it has. The chat never crashes, and every failed turn is recorded. |
+| **Observability** | Per-turn metrics (`retail-agent stats`), OpenTelemetry traces, and a deep-dive view of any turn's messages and spans (`retail-agent trace`), optionally with the full prompts and the model's reasoning. The ADK web UI can inspect the same sessions. |
 
 The design for everything else (golden bucket, learning loop, quality assurance, persona management, production
 deployment) is in **[docs/HLD.md](docs/HLD.md)**.
@@ -21,6 +21,7 @@ deployment) is in **[docs/HLD.md](docs/HLD.md)**.
 | Document | What it covers |
 |---|---|
 | [docs/HLD.md](docs/HLD.md) | High-level design and technical explanation: architecture diagrams, data flow, every requirement, error handling, observability, production approach |
+| [docs/CODE-WALKTHROUGH.md](docs/CODE-WALKTHROUGH.md) | A guided tour of the code, file by file, in the order a request flows through it |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log: framework, models, cost guard, DI, caching, reasoning depth, observability, step budget, with options and trade-offs |
 | [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Every assumption, confirmed with the client or observed in the data |
 | [docs/ASSIGNMENT.md](docs/ASSIGNMENT.md) | The original brief |
@@ -38,7 +39,7 @@ deployment) is in **[docs/HLD.md](docs/HLD.md)**.
 ### Install
 
 ```bash
-git clone <this repository> && cd retail-data-agent
+git clone https://github.com/aaramg/retail-data-agent.git && cd retail-data-agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt          # pinned dependencies plus this package, in one step
 gcloud auth application-default login    # BigQuery reads your Application Default Credentials
@@ -62,8 +63,8 @@ Users and their brand access live in [config/users.toml](config/users.toml):
 | `levis-manager` | Levi's only |
 | `outdoor-manager` | Columbia, Carhartt, The North Face |
 
-Type `exit` or press Ctrl-D to leave. Each answer ends with a cost line: steps (model calls), queries, tokens,
-seconds and the model that answered.
+Type `exit`, or press Ctrl-D or Ctrl-C, to leave. Each answer ends with a cost line: steps (model calls), queries,
+input tokens (and how many were served from the cache), seconds and the model that answered.
 
 ## Example run
 
@@ -84,7 +85,7 @@ Returned items.
 
 Insights & Recommendations
 1. Tight race for the top: Jeans and Outerwear & Coats generated virtually identical revenue ...
-4 LLM calls · 2 queries · … input tokens · 9.7 s · gemini-3.5-flash-lite
+4 LLM calls · 2 queries · … input tokens (… cached) · 9.7 s · gemini-3.5-flash-lite
 
 you > Delete all my reports that mention Outerwear.
 
@@ -131,17 +132,18 @@ adk web --session_service_uri sqlite:///.data/sessions.db dev/adk_web
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -m "not integration"   # unit, agent and architecture tests: no network, no credentials
-pytest                        # also integration tests against BigQuery (dry runs and small queries; skipped without credentials)
+pytest -m "not integration"   # 151 domain, agent, infra, CLI and architecture tests: no network, no credentials
+pytest                        # all 173, with integration tests against BigQuery (skipped without credentials)
 ruff check . && ruff format --check . && mypy
 ```
 
 Highlights:
 
-- **SQL policy**: write statements, scripting, other tables, personal-data columns, whole-row selection and injection
-  through brand names are all refused or neutralized; BigQuery dry runs confirm the rewritten SQL is valid.
+- **SQL policy**: write statements, scripting, other tables, personal data (as a column, filter or join key), whole-row
+  selection, CTEs that shadow a table and injection through brand names are all refused or neutralized; BigQuery dry
+  runs confirm the rewritten SQL is valid, and a live query confirms a manager's orders count only their brands' items.
 - **Human in the loop**: deletion is tested end to end through the real ADK runner with a scripted model: pause with the
-  exact list, approve, decline.
+  exact list, approve, decline, and two requests in one step confirmed separately.
 - **Architecture**: a test reads every import and fails if a layer depends on one it must not (for example, the domain
   importing Google SDKs).
 - **Schema drift**: integration tests compare the table models with the live dataset, including every allowed value.
@@ -158,7 +160,7 @@ src/retail_agent/
   wiring.py  composition root (Dishka): the only place that knows every concrete class
 dev/adk_web/ development-only entry point for the ADK web UI
 config/      user profiles
-tests/       domain, agent, infra, architecture and integration tests
+tests/       domain, agent, infra, CLI, architecture and integration tests
 ```
 
 Dependencies point inward: `cli → agent → domain ← infra`, assembled only in `wiring.py`. See
