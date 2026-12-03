@@ -35,3 +35,18 @@ def test_sql_policy_approved_query_passes_bigquery_dry_run(
     job = bigquery_client.query(approved.sql, job_config=bigquery.QueryJobConfig(dry_run=True))
 
     assert job.statement_type == "SELECT"
+
+
+def scalar(client: bigquery.Client, sql: str, scope: UserScope) -> int:
+    approved = SqlPolicy(THELOOK_CATALOG).approve(sql, scope)
+    return int(next(iter(client.query(approved.sql).result()))[0])
+
+
+def test_brand_scoped_orders_count_only_the_users_items(bigquery_client: bigquery.Client) -> None:
+    """An order can hold items of several brands; its item count must not reveal the other brands' items."""
+    scope = UserScope.for_brands("manager", frozenset({"Levi's"}))
+
+    items_in_orders = scalar(bigquery_client, f"SELECT SUM(num_of_item) FROM {DATASET}.orders", scope)
+    items = scalar(bigquery_client, f"SELECT COUNT(*) FROM {DATASET}.order_items", scope)
+
+    assert items_in_orders == items

@@ -297,7 +297,7 @@ Defense in depth: each layer assumes the one before it can fail.
 | 2. Instruction | Only analysis questions; never request or reveal personal data; demographics only in aggregates; never discuss other brands | `agent/instruction.py` |
 | 3. Schema | Personal-data columns are not in the schema the model sees at all | `domain/thelook_tables.py` (PII markers) |
 | 4. SQL policy | Parses the SQL into a syntax tree: exactly one statement; read-only (writes, DDL, `EXECUTE IMMEDIATE` refused); only the four tables, and no CTE named like one of them; no personal-data name anywhere (select list, `WHERE`, join keys including `USING`, aliases); no `*` or whole-row selection over `users` (`SELECT u`, `TO_JSON_STRING(u)`) | `domain/sql_policy.py` |
-| 5. Brand scoping | Every table reference is replaced by a scoped subquery (row-level security in code); literals are built from the syntax tree, so a brand name like `x') OR TRUE OR ('` stays a string | `domain/sql_policy.py`, `domain/thelook.py` |
+| 5. Brand scoping | Every table reference is replaced by a scoped subquery (row-level security in code); literals are built from the syntax tree, so a brand name like `x') OR TRUE OR ('` stays a string. An order can hold several brands' items, so its item count is recomputed from the user's items only | `domain/sql_policy.py`, `domain/thelook.py` |
 | 6. Cost guard | Dry-run estimate, then `maximum_bytes_billed` | `domain/query_service.py`, `infra/bigquery_warehouse.py` |
 | 7. Result sanitizer | Redacts personal-data columns and email patterns before rows reach the model; a non-zero count is a policy-gap alert | `domain/result_sanitizer.py` |
 | 8. Storage and traces | Saved reports are scrubbed; spans carry no message content | `domain/report_library.py`, `agent/turn.py` |
@@ -564,10 +564,6 @@ time of writing and change.
 - **Demographics only in aggregates** is enforced by the instruction and by personal data never being selectable, but
   the SQL policy does not yet prove that a query aggregates (for example rejecting row-level `user_id` with `city`).
   A production policy would add that rule.
-- **Orders with several brands**: a brand manager sees an order when at least one of its items is from their brands,
-  so order-level fields such as `orders.num_of_item` also count other brands' items. Amounts are not exposed (money is
-  in `order_items`, which is scoped per item), and the schema tells the model to compute revenue and returns from
-  `order_items`. Production would expose a per-brand order view instead.
 - **Metric definitions** beyond revenue are not standardized yet (section 10); answers state the definition used.
 - **Quoting**: the model sometimes writes `'Levi''s'`, which BigQuery rejects; it self-corrects at the cost of one step.
   A deterministic fix would transpile ANSI quoting before the policy check.

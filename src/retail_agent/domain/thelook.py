@@ -35,9 +35,12 @@ THELOOK_CATALOG = DataCatalog(
         ),
         ScopedView(
             table="orders",
+            # An order can hold items of several brands: only the user's items are counted, so the order's item
+            # count reveals nothing about other brands.
             select_template=(
-                f"SELECT o.* FROM {_DATASET}.orders AS o "
-                f"WHERE o.order_id IN (SELECT brand_items.order_id FROM ({_BRAND_ITEMS}) AS brand_items)"
+                f"SELECT o.* REPLACE (brand_orders.items AS num_of_item) FROM {_DATASET}.orders AS o "
+                f"JOIN (SELECT brand_items.order_id, COUNT(*) AS items FROM ({_BRAND_ITEMS}) AS brand_items "
+                "GROUP BY brand_items.order_id) AS brand_orders ON brand_orders.order_id = o.order_id"
             ),
         ),
         ScopedView(
