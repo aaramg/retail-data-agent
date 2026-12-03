@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TraceSpan(BaseModel):
@@ -14,6 +14,8 @@ class TraceSpan(BaseModel):
     start_ns: int
     end_ns: int
     error: str | None
+    content: dict[str, str] = Field(default_factory=dict)
+    """Captured content by label (system prompt, input, output, arguments, result); empty unless capture is on."""
 
     @property
     def milliseconds(self) -> int:

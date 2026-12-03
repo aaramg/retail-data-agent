@@ -3,11 +3,13 @@ they go.
 
 Locally they go to a SQLite file (ADK's own exporter), readable with `retail-agent trace`. The same setup also
 honours the standard `OTEL_EXPORTER_OTLP_*` variables, so pointing traces at Cloud Trace, Langfuse or any OTLP
-collector is configuration, not code. Prompt and response content is not written to spans (see
-`retail_agent.agent.turn`): the conversation itself lives in the session store.
+collector is configuration, not code. Prompt and response content is written to spans only when
+AGENT_TRACE_CONTENT is on (see `retail_agent.agent.turn`); the conversation itself lives in the session store.
 """
 
+import json
 from pathlib import Path
+from typing import Any
 
 from google.adk.telemetry.setup import OTelHooks, maybe_set_otel_providers
 from google.adk.telemetry.sqlite_span_exporter import SqliteSpanExporter
@@ -17,6 +19,14 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from retail_agent.domain.trace import TraceReader, TraceSpan
 
 INVOCATION_ID_ATTRIBUTE = "gcp.vertex.agent.invocation_id"
+# OpenTelemetry GenAI attributes that carry content, and the labels the trace view shows them under.
+CONTENT_LABELS = {
+    "gen_ai.system_instructions": "system prompt",
+    "gen_ai.input.messages": "input",
+    "gen_ai.output.messages": "output",
+    "gen_ai.tool.call.arguments": "arguments",
+    "gen_ai.tool.call.result": "result",
+}
 
 
 def enable_local_tracing(db_path: Path) -> None:
@@ -49,4 +59,36 @@ def to_trace_span(span: ReadableSpan) -> TraceSpan:
         start_ns=span.start_time or 0,
         end_ns=span.end_time or span.start_time or 0,
         error=span.status.description if not span.status.is_ok else None,
+        content=content_of(span),
     )
+
+
+def content_of(span: ReadableSpan) -> dict[str, str]:
+    attributes = span.attributes or {}
+    return {label: readable(str(attributes[key])) for key, label in CONTENT_LABELS.items() if key in attributes}
+
+
+def readable(raw: str) -> str:
+    """GenAI semantic-convention JSON (a list of messages or instruction parts) as plain lines; other values as is."""
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+    if not isinstance(value, list):
+        return raw
+    return "\n".join(line for item in value if isinstance(item, dict) for line in item_lines(item))
+
+
+def item_lines(item: dict[str, Any]) -> list[str]:
+    if "parts" in item:
+        return [f"{item.get('role', '?')}: {part_text(part)}" for part in item["parts"]]
+    return [part_text(item)]
+
+
+def part_text(part: dict[str, Any]) -> str:
+    kind = part.get("type")
+    if kind == "tool_call":
+        return f"call {part.get('name')}({part.get('arguments')})"
+    if kind == "tool_call_response":
+        return f"response {part.get('response')}"
+    return str(part.get("content", ""))

@@ -79,7 +79,7 @@ def stats_rows(summary: MetricsSummary) -> list[tuple[str, str]]:
     ]
 
 
-def render_inspection(console: Console, inspection: TurnInspection) -> None:
+def render_inspection(console: Console, inspection: TurnInspection, show_content: bool = False) -> None:
     record = inspection.record
     console.print(
         Panel(
@@ -93,12 +93,35 @@ def render_inspection(console: Console, inspection: TurnInspection) -> None:
         style = MESSAGE_STYLES[message.kind]
         console.print(f"[{style}]{message.author:>8} {message.kind:<11}[/] {escape(message.text)}")
     console.print("\n[bold]Spans[/bold]")
+    shown_once: set[str] = set()
     for depth, span in span_tree(inspection.spans):
         error = f"  [red]{escape(span.error)}[/red]" if span.error else ""
         console.print(f"{'  ' * depth}{escape(span.name)} [dim]{span.milliseconds} ms[/dim]{error}")
+        if show_content:
+            render_span_content(console, span, depth + 1, shown_once)
+    if show_content and not any(span.content for span in inspection.spans):
+        console.print("[dim]No content in these spans: set AGENT_TRACE_CONTENT=true and ask again.[/dim]")
 
 
-MESSAGE_STYLES = {"text": "cyan", "tool_call": "magenta", "tool_result": "green"}
+def render_span_content(console: Console, span: TraceSpan, depth: int, shown_once: set[str]) -> None:
+    """The system prompt and the first input repeat on every model call, so they are shown once per turn."""
+    indent = "  " * depth
+    for label, text in span.content.items():
+        if label in SHOWN_ONCE:
+            if label in shown_once:
+                continue
+            shown_once.add(label)
+        body = text if label == "system prompt" else clip_content(text)
+        console.print(f"{indent}[yellow]{label}:[/yellow] [dim]{escape(body)}[/dim]")
+
+
+def clip_content(text: str) -> str:
+    return text if len(text) <= MAX_CONTENT else text[:MAX_CONTENT] + "…"
+
+
+MESSAGE_STYLES = {"thought": "dim italic", "text": "cyan", "tool_call": "magenta", "tool_result": "green"}
+SHOWN_ONCE = frozenset({"system prompt", "input"})
+MAX_CONTENT = 2_000
 
 
 def span_tree(spans: tuple[TraceSpan, ...]) -> list[tuple[int, TraceSpan]]:

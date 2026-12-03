@@ -20,6 +20,7 @@ from retail_agent.agent.chat import AnalystChat
 from retail_agent.agent.inspection import TurnInspector
 from retail_agent.agent.instruction import AnalystInstruction
 from retail_agent.agent.report_tools import ReportTools
+from retail_agent.agent.turn import turn_config
 from retail_agent.config import Settings
 from retail_agent.domain.catalog import DataCatalog
 from retail_agent.domain.query_service import QueryLimits, QueryService
@@ -125,6 +126,7 @@ class AppProvider(Provider):
             max_tool_retries=settings.max_tool_retries,
             max_llm_calls=settings.max_llm_calls_per_turn,
             thinking_level=settings.thinking_level,
+            show_thoughts=settings.show_thoughts,
         )
 
     @provide
@@ -156,7 +158,7 @@ class AppProvider(Provider):
             runner,
             directory,
             metrics,
-            max_llm_calls=settings.max_llm_calls_per_turn,
+            turn_config(settings.max_llm_calls_per_turn, capture_content=settings.trace_content),
             primary_model=settings.primary_model,
         )
 

@@ -22,7 +22,7 @@ class Message(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     author: str
-    kind: Literal["text", "tool_call", "tool_result"]
+    kind: Literal["thought", "text", "tool_call", "tool_result"]
     text: str
 
 
@@ -63,10 +63,9 @@ def messages_of(event: Event) -> list[Message]:
     author = event.author or "unknown"
     messages: list[Message] = []
     for part in event.content.parts or [] if event.content else []:
-        if part.thought:
-            continue
         if part.text:
-            messages.append(Message(author=author, kind="text", text=clip(part.text)))
+            kind: Literal["thought", "text"] = "thought" if part.thought else "text"
+            messages.append(Message(author=author, kind=kind, text=clip(part.text)))
         if part.function_call:
             args = json.dumps(part.function_call.args or {}, ensure_ascii=False)
             messages.append(Message(author=author, kind="tool_call", text=clip(f"{part.function_call.name}({args})")))
@@ -77,6 +76,8 @@ def messages_of(event: Event) -> list[Message]:
 
 
 def describe_result(response: dict[str, object]) -> str:
+    if "confirmed" in response:
+        return f"confirmed={str(response['confirmed']).lower()}"
     status = response.get("status", "?")
     detail = response.get("message") or (f"{response.get('row_count')} rows" if "row_count" in response else "")
     return f"status={status} {detail}".strip()

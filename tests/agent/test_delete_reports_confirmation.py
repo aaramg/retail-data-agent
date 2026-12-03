@@ -22,7 +22,7 @@ from retail_agent.agent.chat import AnalystChat, ChatSession
 from retail_agent.agent.instruction import AnalystInstruction
 from retail_agent.agent.report_tools import DECLINED, ReportTools
 from retail_agent.agent.tool_retry_plugin import ToolResultRetryPlugin
-from retail_agent.agent.turn import ConfirmationDecision, StopReason, TurnResult
+from retail_agent.agent.turn import ConfirmationDecision, StopReason, TurnResult, turn_config
 from retail_agent.domain.query_result import QueryResult
 from retail_agent.domain.query_service import QueryLimits, QueryService
 from retail_agent.domain.report_library import ReportLibrary
@@ -101,7 +101,8 @@ def open_chat(
         thinking_level="minimal",
     )
     runner = Runner(app=app, session_service=InMemorySessionService())
-    chat = AnalystChat(runner, OneUser(), metrics or InMemoryMetricsStore(), max_llm_calls=5, primary_model="scripted")
+    run_config = turn_config(max_llm_calls=5, capture_content=False)
+    chat = AnalystChat(runner, OneUser(), metrics or InMemoryMetricsStore(), run_config, primary_model="scripted")
     return asyncio.run(chat.open("ann"))
 
 

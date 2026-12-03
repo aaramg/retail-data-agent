@@ -27,3 +27,6 @@ class Settings(BaseSettings):
 
     users_file: Path = Path("config/users.toml")
     data_dir: Path = Path(".data")
+
+    trace_content: bool = False
+    show_thoughts: bool = False

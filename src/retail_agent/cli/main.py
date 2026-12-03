@@ -56,7 +56,7 @@ def main() -> None:
         elif arguments.command == "stats":
             show_stats(container, arguments.last, console)
         else:
-            asyncio.run(show_trace(container, arguments.invocation_id, console))
+            asyncio.run(show_trace(container, arguments.invocation_id, arguments.content, console))
     except KeyboardInterrupt:
         console.print()
     finally:
@@ -72,6 +72,9 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
     stats.add_argument("--last", type=int, default=50, help="How many recent turns to include (default 50).")
     trace = commands.add_parser("trace", help="Show one turn's messages and spans.")
     trace.add_argument("invocation_id", nargs="?", help="Invocation id from 'stats'; the latest turn if omitted.")
+    trace.add_argument(
+        "--content", action="store_true", help="Also show prompts, model output and SQL (needs AGENT_TRACE_CONTENT)."
+    )
     return parser.parse_args(argv)
 
 
@@ -80,13 +83,13 @@ def show_stats(container: Container, last: int, console: Console) -> None:
     render_stats(console, summarize(recent), recent[:10])
 
 
-async def show_trace(container: Container, invocation_id: str | None, console: Console) -> None:
+async def show_trace(container: Container, invocation_id: str | None, show_content: bool, console: Console) -> None:
     try:
         inspection = await container.get(TurnInspector).inspect(invocation_id)
     except LookupError as error:
         render_error(console, str(error))
         return
-    render_inspection(console, inspection)
+    render_inspection(console, inspection, show_content)
 
 
 def configure_logging(data_dir: Path) -> None:

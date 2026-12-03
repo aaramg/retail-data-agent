@@ -24,11 +24,19 @@ def test_messages_of_summarizes_tool_result_status_and_message() -> None:
     assert [(m.author, m.kind, m.text) for m in messages] == [("tool", "tool_result", "status=rejected Only SELECT.")]
 
 
-def test_messages_of_skips_thoughts_and_clips_long_text() -> None:
-    thought = types.Part(text="private reasoning", thought=True)
+def test_messages_of_labels_thoughts_and_clips_long_text() -> None:
+    thought = types.Part(text="Checking the date range first.", thought=True)
     answer = types.Part(text="x" * (MAX_TEXT + 50))
 
     messages = messages_of(event("analyst", thought, answer))
 
-    assert len(messages) == 1
-    assert messages[0].text.endswith("…")
+    assert [message.kind for message in messages] == ["thought", "text"]
+    assert messages[1].text.endswith("…")
+
+
+def test_messages_of_shows_confirmation_decision() -> None:
+    response = types.FunctionResponse(name="adk_request_confirmation", response={"confirmed": True, "payload": {}})
+
+    messages = messages_of(event("user", types.Part(function_response=response)))
+
+    assert [m.text for m in messages] == ["confirmed=true"]

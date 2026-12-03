@@ -6,6 +6,7 @@ also how `retail-agent trace` finds the turn's messages and spans.
 
 from datetime import UTC, datetime
 
+from google.adk.agents.run_config import RunConfig
 from google.adk.runners import Runner
 from google.genai import types
 
@@ -23,13 +24,13 @@ class ChatSession:
         metrics: MetricsStore,
         profile: UserProfile,
         session_id: str,
-        max_llm_calls: int,
+        run_config: RunConfig,
         primary_model: str,
     ) -> None:
         self._runner = runner
         self._metrics = metrics
         self._session_id = session_id
-        self._max_llm_calls = max_llm_calls
+        self._run_config = run_config
         self._primary_model = primary_model
         self.profile = profile
 
@@ -43,7 +44,7 @@ class ChatSession:
 
     async def _run(self, message: types.Content, question: str) -> TurnResult:
         user_id = self.profile.scope.user_id
-        result = await run_turn(self._runner, user_id, self._session_id, message, self._max_llm_calls)
+        result = await run_turn(self._runner, user_id, self._session_id, message, self._run_config)
         self._metrics.record(self._record_of(result, question))
         return result
 
@@ -70,12 +71,12 @@ class ChatSession:
 
 class AnalystChat:
     def __init__(
-        self, runner: Runner, directory: UserDirectory, metrics: MetricsStore, max_llm_calls: int, primary_model: str
+        self, runner: Runner, directory: UserDirectory, metrics: MetricsStore, run_config: RunConfig, primary_model: str
     ) -> None:
         self._runner = runner
         self._directory = directory
         self._metrics = metrics
-        self._max_llm_calls = max_llm_calls
+        self._run_config = run_config
         self._primary_model = primary_model
 
     async def open(self, user_id: str) -> ChatSession:
@@ -84,5 +85,5 @@ class AnalystChat:
             app_name=APP_NAME, user_id=user_id, state=initial_session_state(profile)
         )
         return ChatSession(
-            self._runner, self._metrics, profile, session.id, self._max_llm_calls, primary_model=self._primary_model
+            self._runner, self._metrics, profile, session.id, self._run_config, primary_model=self._primary_model
         )

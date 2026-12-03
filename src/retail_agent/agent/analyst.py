@@ -23,6 +23,7 @@ def build_analyst_app(
     max_tool_retries: int,
     max_llm_calls: int,
     thinking_level: str,
+    show_thoughts: bool = False,
 ) -> App:
     analyst = LlmAgent(
         name="analyst",
@@ -35,15 +36,16 @@ def build_analyst_app(
             FunctionTool(report_tools.list_reports),
             FunctionTool(report_tools.delete_reports),
         ],
-        generate_content_config=reasoning_config(thinking_level),
+        generate_content_config=reasoning_config(thinking_level, show_thoughts),
     )
     retry_plugin = ToolResultRetryPlugin(max_retries=max_tool_retries, throw_exception_if_retry_exceeded=False)
     return App(name=APP_NAME, root_agent=analyst, plugins=[retry_plugin, SoftBudgetPlugin(max_llm_calls)])
 
 
-def reasoning_config(thinking_level: str) -> types.GenerateContentConfig:
+def reasoning_config(thinking_level: str, show_thoughts: bool) -> types.GenerateContentConfig:
     """Reasoning depth is a parameter, not prose. It stays fixed for the whole conversation, because changing it
-    invalidates the implicit cache."""
-    return types.GenerateContentConfig(
-        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking_level.upper()))
+    invalidates the implicit cache. `show_thoughts` returns a summary of the reasoning, for debugging."""
+    thinking = types.ThinkingConfig(
+        thinking_level=types.ThinkingLevel(thinking_level.upper()), include_thoughts=show_thoughts
     )
+    return types.GenerateContentConfig(thinking_config=thinking)

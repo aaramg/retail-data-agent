@@ -108,7 +108,7 @@ class _TurnTally:
                 )
                 self.pending.append(pending)
         if event.is_final_response() and event.content and event.content.parts:
-            self.answer_parts.extend(part.text for part in event.content.parts if part.text)
+            self.answer_parts.extend(part.text for part in event.content.parts if part.text and not part.thought)
 
 
 def query_status(response: dict[str, Any]) -> str:
@@ -139,14 +139,21 @@ def confirmation_part(decision: ConfirmationDecision) -> types.Part:
     return types.Part(function_response=function_response)
 
 
+def turn_config(max_llm_calls: int, capture_content: bool) -> RunConfig:
+    """How every turn runs: the hard step limit, and whether message content goes into trace spans.
+
+    Content stays out of spans by default: the conversation is in the session store, and traces may leave the process.
+    Capturing it is a local debugging aid (AGENT_TRACE_CONTENT).
+    """
+    mode = ContentCapturingMode.SPAN_ONLY if capture_content else ContentCapturingMode.NO_CONTENT
+    return RunConfig(max_llm_calls=max_llm_calls, telemetry=TelemetryConfig(capture_message_content=mode))
+
+
 async def run_turn(
-    runner: Runner, user_id: str, session_id: str, message: types.Content, max_llm_calls: int
+    runner: Runner, user_id: str, session_id: str, message: types.Content, run_config: RunConfig
 ) -> TurnResult:
     tally = _TurnTally()
     started = time.perf_counter()
-    # Message content stays out of spans: the conversation is in the session store, and traces may leave the process.
-    telemetry = TelemetryConfig(capture_message_content=ContentCapturingMode.NO_CONTENT)
-    run_config = RunConfig(max_llm_calls=max_llm_calls, telemetry=telemetry)
     try:
         async for event in runner.run_async(
             user_id=user_id, session_id=session_id, new_message=message, run_config=run_config
@@ -157,7 +164,7 @@ async def run_turn(
         if not answer and not tally.pending:
             answer = "I could not produce an answer to that question."
     except LlmCallsLimitExceededError:
-        logger.warning("Turn stopped after %d LLM calls (limit %d)", tally.llm_calls, max_llm_calls)
+        logger.warning("Turn stopped after %d LLM calls (limit %d)", tally.llm_calls, run_config.max_llm_calls)
         answer = (
             "I could not finish this analysis within the step limit for one question. "
             "Try narrowing it, for example to one metric or a shorter period."
