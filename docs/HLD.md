@@ -564,6 +564,10 @@ time of writing and change.
 - **Demographics only in aggregates** is enforced by the instruction and by personal data never being selectable, but
   the SQL policy does not yet prove that a query aggregates (for example rejecting row-level `user_id` with `city`).
   A production policy would add that rule.
+- **Orders with several brands**: a brand manager sees an order when at least one of its items is from their brands,
+  so order-level fields such as `orders.num_of_item` also count other brands' items. Amounts are not exposed (money is
+  in `order_items`, which is scoped per item), and the schema tells the model to compute revenue and returns from
+  `order_items`. Production would expose a per-brand order view instead.
 - **Metric definitions** beyond revenue are not standardized yet (section 10); answers state the definition used.
 - **Quoting**: the model sometimes writes `'Levi''s'`, which BigQuery rejects; it self-corrects at the cost of one step.
   A deterministic fix would transpile ANSI quoting before the policy check.
